@@ -717,6 +717,108 @@
       margin-left: auto;
       margin-right: auto;
     }
+    .img-gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--navy-border);
+      background: rgba(0, 0, 0, 0.18);
+      min-height: 90px;
+    }
+    .img-gallery--empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      text-align: center;
+    }
+    .img-gallery__item {
+      position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      aspect-ratio: 4/3;
+      background: #0b0f19;
+      border: 1.5px solid var(--navy-border);
+    }
+    .img-gallery__item.is-cover {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px var(--gold);
+    }
+    .img-gallery__item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .img-gallery__badge {
+      position: absolute;
+      left: 6px;
+      top: 6px;
+      background: var(--gold);
+      color: #0b0f19;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .img-gallery__cover-btn {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      background: rgba(11, 15, 25, 0.85);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .img-gallery__cover-btn:hover {
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+    .img-gallery__del {
+      position: absolute;
+      right: 5px;
+      top: 5px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 0;
+      background: rgba(239, 68, 68, 0.92);
+      color: #fff;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .img-gallery__del:hover {
+      background: #dc2626;
+    }
+    .veh-thumb-wrap {
+      position: relative;
+      display: inline-block;
+    }
+    .veh-thumb-count {
+      position: absolute;
+      right: 3px;
+      bottom: 3px;
+      background: rgba(11, 15, 25, 0.85);
+      color: var(--gold);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 212, 0, 0.35);
+    }
 
     /* Toast */
     .toast {
@@ -929,7 +1031,7 @@
             <div>
               <strong style="color:#fff; font-size:14px;">Website Inventory Live Sync: ACTIVE &amp; CONNECTED</strong>
               <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
-                Stock listings updated here automatically sync to <a href="index.html" target="_blank" style="color:var(--gold); text-decoration:underline;">index.html</a> on your local server.
+                Stock listings updated here automatically sync to index.html on your local server.
               </div>
             </div>
           </div>
@@ -1442,15 +1544,19 @@
 
             <!-- Image Upload / Selection -->
             <div class="form-group full">
-              <label class="form-label">Vehicle Image / Photo</label>
-              <div style="display:flex; gap:12px; margin-bottom:8px;">
-                <input type="text" class="form-control" id="vf-image" placeholder="Image file (e.g. v-rav4.jpg) or image URL" oninput="updateModalImgPreview()" />
-                <button type="button" class="btn btn--secondary" onclick="document.getElementById('vf-file').click()">
-                  Upload Local Photo 📁
+              <label class="form-label">Vehicle Images / Photos <span id="vf-img-count" style="color:var(--gold); font-weight:600; margin-left:6px;">(0 photos)</span></label>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                <input type="text" class="form-control" id="vf-image" style="flex:1; min-width:220px;" placeholder="Paste image filename (e.g. v-rav4.jpg) or URL and click Add" onkeydown="if(event.key==='Enter'){event.preventDefault();addModalImageUrl();}" />
+                <button type="button" class="btn btn--secondary" onclick="addModalImageUrl()">
+                  + Add URL
                 </button>
-                <input type="file" id="vf-file" accept="image/*" style="display:none;" onchange="handleModalImageUpload(event)" />
+                <button type="button" class="btn btn--secondary" onclick="document.getElementById('vf-file').click()">
+                  Upload Photos 📁
+                </button>
+                <input type="file" id="vf-file" accept="image/*" multiple style="display:none;" onchange="handleModalImageUpload(event)" />
               </div>
-              <img id="vf-img-preview" class="img-preview" src="hero.jpg" alt="Preview" />
+              <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Select one or multiple photos at once. The first photo (gold border) is used as the main cover image.</div>
+              <div id="vf-img-gallery" class="img-gallery img-gallery--empty">No photos added yet. Upload photos or add an image URL above.</div>
             </div>
 
             <div class="form-group full">
@@ -1819,7 +1925,10 @@
       tbody.innerHTML = filtered.map(item => `
         <tr>
           <td>
-            <img src="${item.image || 'hero.jpg'}" class="veh-thumb" alt="${item.make} ${item.model}" onerror="this.src='hero.jpg'" />
+            <div class="veh-thumb-wrap">
+              <img src="${item.image || (item.images && item.images[0]) || 'hero.jpg'}" class="veh-thumb" alt="${item.make} ${item.model}" onerror="this.src='hero.jpg'" />
+              ${item.images && item.images.length > 1 ? `<span class="veh-thumb-count">📷 ${item.images.length}</span>` : ''}
+            </div>
           </td>
           <td><strong>${item.stockId}</strong></td>
           <td>
@@ -1907,11 +2016,14 @@
       document.getElementById('vf-doorsSeats').value = '5D / 5S';
       document.getElementById('vf-origin').value = 'Japan';
       document.getElementById('vf-status').value = 'Available';
-      document.getElementById('vf-image').value = 'hero.jpg';
+      document.getElementById('vf-image').value = '';
+      currentModalImages = [];
       document.getElementById('vf-description').value = '';
-      updateModalImgPreview();
+      renderModalImgGallery();
       openModal('veh-modal');
     }
+
+    let currentModalImages = [];
 
     function openEditModal(id) {
       const item = inventory.find(i => i.id === id);
@@ -1934,53 +2046,122 @@
       document.getElementById('vf-doorsSeats').value = item.doorsSeats || '';
       document.getElementById('vf-origin').value = item.origin || 'Japan';
       document.getElementById('vf-status').value = item.status || 'Available';
-      document.getElementById('vf-image').value = item.image || 'hero.jpg';
+      document.getElementById('vf-image').value = '';
+      currentModalImages = Array.isArray(item.images) && item.images.length
+        ? [...item.images]
+        : (item.image ? [item.image] : ['hero.jpg']);
       document.getElementById('vf-description').value = item.description || '';
-      updateModalImgPreview();
+      renderModalImgGallery();
       openModal('veh-modal');
     }
 
-    function updateModalImgPreview() {
-      const src = document.getElementById('vf-image').value || 'hero.jpg';
-      document.getElementById('vf-img-preview').src = src;
+    function renderModalImgGallery() {
+      const box = document.getElementById('vf-img-gallery');
+      const countEl = document.getElementById('vf-img-count');
+      if (countEl) {
+        countEl.textContent = `(${currentModalImages.length} ${currentModalImages.length === 1 ? 'photo' : 'photos'})`;
+      }
+      if (!currentModalImages.length) {
+        box.className = 'img-gallery img-gallery--empty';
+        box.innerHTML = 'No photos added yet. Upload photos or add an image URL above.';
+        return;
+      }
+      box.className = 'img-gallery';
+      box.innerHTML = currentModalImages.map((src, idx) => `
+        <div class="img-gallery__item ${idx === 0 ? 'is-cover' : ''}">
+          <img src="${src}" alt="Vehicle photo ${idx + 1}" onerror="this.src='hero.jpg'" />
+          ${idx === 0
+            ? '<span class="img-gallery__badge">Cover</span>'
+            : `<button type="button" class="img-gallery__cover-btn" onclick="setCoverImage(${idx})" title="Set as main cover photo">Set Cover</button>`
+          }
+          <button type="button" class="img-gallery__del" onclick="removeModalImage(${idx})" title="Remove photo">&times;</button>
+        </div>
+      `).join('');
     }
 
-    function handleModalImageUpload(e) {
-      const file = e.target.files[0];
-      if (!file) return;
+    function addModalImageUrl() {
+      const input = document.getElementById('vf-image');
+      const val = input.value.trim();
+      if (!val) return;
+      if (!currentModalImages.includes(val)) {
+        currentModalImages.push(val);
+      }
+      input.value = '';
+      renderModalImgGallery();
+    }
 
-      const reader = new FileReader();
-      reader.onload = async function(evt) {
-        const base64Data = evt.target.result;
-        const cleanName = 'v-' + Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '');
+    function setCoverImage(idx) {
+      if (idx <= 0 || idx >= currentModalImages.length) return;
+      const [chosen] = currentModalImages.splice(idx, 1);
+      currentModalImages.unshift(chosen);
+      renderModalImgGallery();
+    }
 
-        if (isServerConnected) {
-          try {
-            const res = await fetch('/api/upload', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ filename: cleanName, data: base64Data })
-            });
-            const resp = await res.json();
-            if (resp.success) {
-              document.getElementById('vf-image').value = resp.filename;
-              updateModalImgPreview();
-              showToast('Image uploaded and saved to project folder!');
-              return;
+    function removeModalImage(idx) {
+      currentModalImages.splice(idx, 1);
+      renderModalImgGallery();
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleModalImageUpload(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      let uploadedToServer = 0;
+      for (const file of files) {
+        try {
+          const base64Data = await readFileAsDataURL(file);
+          const cleanName = 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '');
+          let addedSrc = base64Data;
+
+          if (isServerConnected) {
+            try {
+              const res = await fetch('/api/upload', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: cleanName, data: base64Data })
+              });
+              const resp = await res.json();
+              if (resp.success) {
+                addedSrc = resp.filename;
+                uploadedToServer++;
+              }
+            } catch (err) {
+              console.warn('Server upload failed, using local base64 fallback:', err);
             }
-          } catch (err) {
-            console.warn('Server upload failed, using local base64 fallback:', err);
           }
+          currentModalImages.push(addedSrc);
+        } catch (err) {
+          console.error('Failed reading image file:', file.name, err);
         }
-        document.getElementById('vf-image').value = base64Data;
-        updateModalImgPreview();
-        showToast('Image attached!');
-      };
-      reader.readAsDataURL(file);
+      }
+
+      e.target.value = '';
+      renderModalImgGallery();
+      if (uploadedToServer === files.length) {
+        showToast(`${files.length} ${files.length === 1 ? 'photo' : 'photos'} uploaded and saved to project folder!`);
+      } else {
+        showToast(`${files.length} ${files.length === 1 ? 'photo' : 'photos'} attached!`);
+      }
     }
 
     async function handleVehSubmit(e) {
       e.preventDefault();
+      const pendingUrl = document.getElementById('vf-image').value.trim();
+      if (pendingUrl && !currentModalImages.includes(pendingUrl)) {
+        currentModalImages.push(pendingUrl);
+        document.getElementById('vf-image').value = '';
+      }
+      const finalImages = currentModalImages.length ? [...currentModalImages] : ['hero.jpg'];
+
       const id = document.getElementById('vf-id').value;
       const isEdit = inventory.some(i => i.id === id);
       const newItem = {
@@ -2000,7 +2181,8 @@
         doorsSeats: document.getElementById('vf-doorsSeats').value.trim(),
         origin: document.getElementById('vf-origin').value,
         status: document.getElementById('vf-status').value,
-        image: document.getElementById('vf-image').value.trim() || 'hero.jpg',
+        image: finalImages[0],
+        images: finalImages,
         description: document.getElementById('vf-description').value.trim()
       };
 

@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import html as html_lib
 import re
 import mimetypes
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -47,14 +48,21 @@ def sync_index_html(inventory=None, company=None):
                 ]
                 vr_rows.append(row)
                 img_src = item.get("image", "hero.jpg")
-                pool_tags.append(f'        <img data-id="{item.get("id")}" src="{img_src}" alt="{item.get("make")} {item.get("model")}" />')
+                images = item.get("images")
+                if not isinstance(images, list) or not images:
+                    images = [img_src]
+                elif img_src and images[0] != img_src:
+                    images = [img_src] + [x for x in images if x != img_src]
+                images_attr = html_lib.escape(json.dumps(images, ensure_ascii=False), quote=True)
+                alt_attr = html_lib.escape(f'{item.get("make", "")} {item.get("model", "")}'.strip(), quote=True)
+                pool_tags.append(f'        <img data-id="{item.get("id")}" src="{html_lib.escape(img_src, quote=True)}" data-images="{images_attr}" alt="{alt_attr}" />')
 
             vr_json = json.dumps(vr_rows, ensure_ascii=False)
             html = re.sub(r"var VR\s*=\s*\[[\s\S]*?\];\s*</script>", f"var VR={vr_json};\n    </script>", html, count=1)
             
             # Update #x-pool
-            pool_block = '<div id="x-pool" hidden>\n' + '\n'.join(pool_tags) + '\n      </div>'
-            html = re.sub(r'<div id="x-pool" hidden>[\s\S]*?</div>\s*</div>', pool_block + '\n    </div>', html, count=1)
+            pool_block = '<div hidden id="x-pool">\n' + '\n'.join(pool_tags) + '\n      </div>'
+            html = re.sub(r'<div\s+(?:hidden\s+id="x-pool"|id="x-pool"\s+hidden)>[\s\S]*?</div>\s*</div>', pool_block + '\n    </div>', html, count=1)
 
         if company is not None:
             cp_json = json.dumps(company, ensure_ascii=False)

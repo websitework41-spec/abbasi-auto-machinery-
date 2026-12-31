@@ -366,7 +366,15 @@
       .x-modal__in .x-sub{color:var(--x-mut);margin-bottom:20px}
       .x-vm{display:grid;grid-template-columns:1.05fr 1fr;gap:28px}
       .x-vm__img{border-radius:16px;overflow:hidden;background:var(--x-navy);aspect-ratio:4/3;position:relative}
-      .x-vm__img img{width:100%;height:100%;object-fit:cover}
+      .x-vm__img img{width:100%;height:100%;object-fit:cover;display:block}
+      .x-vm__nav{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;border:0;background:rgba(10,15,36,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:background .2s,color .2s;z-index:2}
+      .x-vm__nav:hover{background:var(--x-gold);color:var(--x-dark)}
+      .x-vm__nav--prev{left:10px}.x-vm__nav--next{right:10px}
+      .x-vm__count{position:absolute;right:10px;bottom:10px;background:rgba(10,15,36,.78);color:#fff;font:600 12px var(--x-b);padding:4px 10px;border-radius:99px;z-index:2}
+      .x-vm__thumbs{display:flex;gap:8px;margin-top:10px;overflow-x:auto;padding-bottom:4px}
+      .x-vm__thumb{flex:none;width:68px;height:52px;border-radius:8px;overflow:hidden;border:2px solid transparent;padding:0;background:var(--x-navy);cursor:pointer;opacity:.7;transition:opacity .2s,border-color .2s}
+      .x-vm__thumb img{width:100%;height:100%;object-fit:cover;display:block}
+      .x-vm__thumb:hover,.x-vm__thumb.is-on{opacity:1;border-color:var(--x-gold)}
       .x-spec{width:100%;border-collapse:collapse;margin-top:18px;font-size:14px}
       .x-spec th,.x-spec td{padding:9px 0;border-bottom:1px solid var(--x-line);text-align:left;vertical-align:top}
       .x-spec th{width:42%;color:var(--x-mut);font-weight:500;padding-right:12px}.x-spec td{font-weight:600}
@@ -1042,6 +1050,7 @@
             <div class="x-vm">
               <div>
                 <div class="x-vm__img" id="vm-img"></div>
+                <div class="x-vm__thumbs" id="vm-thumbs" hidden></div>
                 <table class="x-spec"><tbody id="vm-spec"></tbody></table>
               </div>
               <div>
@@ -1413,7 +1422,52 @@ var VR=[["car-1", "JPDC09032", "Toyota", "Rav4", 2026, "18,200 km", "2500 CC", "
   function vehMsg(v) { return CO + "I am requesting a Proforma Invoice & shipping quotation for:\nVehicle: " + v.make + " " + v.model + " (" + v.year + ")\nStock ID: " + v.stockId + "\nOrigin: " + v.origin; }
   function openVeh(id, toForm) {
     var v = byId[id]; cur = v;
-    var box = $("#vm-img"); box.innerHTML = ""; box.appendChild(photo(id));
+    var box = $("#vm-img"), thumbs = $("#vm-thumbs");
+    var imgs = [];
+    if (pool[id]) {
+      var raw = pool[id].getAttribute("data-images");
+      if (raw) { try { var parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.length) imgs = parsed; } catch (e) {} }
+      if (!imgs.length) imgs = [pool[id].getAttribute("src") || "hero.jpg"];
+    } else if (Array.isArray(v.images) && v.images.length) {
+      imgs = v.images;
+    } else {
+      imgs = [v.image || "hero.jpg"];
+    }
+    var gIdx = 0;
+    function renderGal() {
+      box.innerHTML = "";
+      var im = document.createElement("img");
+      im.src = imgs[gIdx];
+      im.alt = v.year + " " + v.make + " " + v.model + " (" + (gIdx + 1) + "/" + imgs.length + ")";
+      im.onerror = function () { this.src = "hero.jpg"; };
+      box.appendChild(im);
+      if (imgs.length > 1) {
+        var prev = document.createElement("button");
+        prev.type = "button"; prev.className = "x-vm__nav x-vm__nav--prev"; prev.setAttribute("aria-label", "Previous photo"); prev.textContent = "‹";
+        prev.onclick = function () { gIdx = (gIdx - 1 + imgs.length) % imgs.length; renderGal(); };
+        var next = document.createElement("button");
+        next.type = "button"; next.className = "x-vm__nav x-vm__nav--next"; next.setAttribute("aria-label", "Next photo"); next.textContent = "›";
+        next.onclick = function () { gIdx = (gIdx + 1) % imgs.length; renderGal(); };
+        var cnt = document.createElement("span");
+        cnt.className = "x-vm__count"; cnt.textContent = (gIdx + 1) + " / " + imgs.length;
+        box.appendChild(prev); box.appendChild(next); box.appendChild(cnt);
+        thumbs.hidden = false;
+        thumbs.innerHTML = "";
+        imgs.forEach(function (src, idx) {
+          var tb = document.createElement("button");
+          tb.type = "button"; tb.className = "x-vm__thumb" + (idx === gIdx ? " is-on" : "");
+          tb.setAttribute("aria-label", "Photo " + (idx + 1));
+          var ti = document.createElement("img"); ti.src = src; ti.alt = ""; ti.onerror = function () { this.src = "hero.jpg"; };
+          tb.appendChild(ti);
+          tb.onclick = function () { gIdx = idx; renderGal(); };
+          thumbs.appendChild(tb);
+        });
+      } else {
+        thumbs.hidden = true;
+        thumbs.innerHTML = "";
+      }
+    }
+    renderGal();
     $("#vm-stock").textContent = "Stock " + v.stockId + " · " + v.status;
     $("#vm-title").textContent = v.year + " " + v.make + " " + v.model;
     $("#vm-desc").textContent = v.description;
