@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 extract_data.py
+storage/
+.env
+*.db

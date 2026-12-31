@@ -1,0 +1,1870 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Abbasi Auto Machinery · Export CRM</title>
+  <link rel="stylesheet" href="/fonts.css" />
+  <style>
+    :root {
+      --navy: #0A0F24;
+      --navy-2: #121a3a;
+      --card: #161f42;
+      --card-2: #1d2752;
+      --border: rgba(255, 255, 255, 0.1);
+      --gold: #FFD400;
+      --gold-dark: #d9b400;
+      --text: #F8FAFC;
+      --muted: #94a3b8;
+      --ok: #10B981;
+      --warn: #F59E0B;
+      --err: #EF4444;
+      --info: #38BDF8;
+      --font-h: 'Poppins', system-ui, sans-serif;
+      --font-b: 'Inter', system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--navy);
+      color: var(--text);
+      font-family: var(--font-b);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    h1, h2, h3, h4 { font-family: var(--font-h); margin: 0 0 8px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card-2); color: var(--text); font: 600 13px var(--font-b);
+      cursor: pointer; transition: all .15s ease; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn--gold { background: var(--gold); color: var(--navy); border-color: var(--gold); }
+    .btn--gold:hover:not(:disabled) { background: #ffe033; color: var(--navy); }
+    .btn--ok { background: rgba(16,185,129,.18); color: #34d399; border-color: rgba(16,185,129,.4); }
+    .btn--err { background: rgba(239,68,68,.18); color: #f87171; border-color: rgba(239,68,68,.4); }
+    .btn--sm { min-height: 30px; padding: 0 10px; font-size: 12px; }
+
+    .inp, select.inp, textarea.inp {
+      width: 100%; min-height: 38px; padding: 7px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0e142f; color: var(--text);
+      font: 400 13.5px var(--font-b);
+    }
+    textarea.inp { min-height: 76px; resize: vertical; }
+    label.lbl { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      margin-bottom: 16px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; cursor: pointer; transition: border-color .15s; }
+    .kpi:hover { border-color: var(--gold); }
+    .kpi__lbl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .kpi__val { font: 700 24px var(--font-h); color: #fff; margin-top: 4px; }
+    .kpi__val--gold { color: var(--gold); }
+
+    .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { background: var(--navy-2); color: var(--muted); text-align: left; padding: 10px 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    tr:hover td { background: rgba(255,255,255,.02); }
+
+    .pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,.09); color: #e2e8f0; white-space: nowrap; }
+    .pill--gold { background: rgba(255,212,0,.18); color: var(--gold); }
+    .pill--ok { background: rgba(16,185,129,.18); color: #34d399; }
+    .pill--warn { background: rgba(245,158,11,.18); color: #fbbf24; }
+    .pill--err { background: rgba(239,68,68,.18); color: #f87171; }
+    .pill--info { background: rgba(56,189,248,.18); color: #7dd3fc; }
+
+    /* Shell layout */
+    .shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100vh; }
+    .side {
+      background: #080c1d; border-right: 1px solid var(--border); padding: 16px 12px;
+      display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    }
+    .side__brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    .side__brand img { height: 34px; width: auto; }
+    .nav-btn {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      width: 100%; text-align: left; background: none; border: 0; color: var(--muted);
+      padding: 9px 11px; border-radius: 8px; cursor: pointer; font: 500 13.5px var(--font-b);
+    }
+    .nav-btn:hover { background: rgba(255,255,255,.05); color: #fff; }
+    .nav-btn.is-on { background: rgba(255,212,0,.14); color: var(--gold); font-weight: 600; }
+
+    .main { display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 20px; background: var(--navy-2); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .content { padding: 20px; max-width: 1440px; width: 100%; margin: 0 auto; }
+
+    .kanban { display: grid; grid-template-columns: repeat(5, minmax(230px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+    .k-col { background: var(--navy-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-height: 220px; }
+    .k-col__hd { font: 600 12.5px var(--font-h); color: var(--gold); margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .k-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+
+    .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at top, #182352, var(--navy)); }
+    .auth-box { width: min(440px, 100%); background: var(--card); border: 1px solid var(--border); border-top: 4px solid var(--gold); border-radius: 14px; padding: 28px; }
+
+    .alert { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+    .alert--err { background: rgba(239,68,68,.15); border: 1px solid rgba(239,68,68,.4); color: #fca5a5; }
+    .alert--ok { background: rgba(16,185,129,.15); border: 1px solid rgba(16,185,129,.4); color: #6ee7b7; }
+    .alert--warn { background: rgba(245,158,11,.15); border: 1px solid rgba(245,158,11,.4); color: #fde68a; }
+
+    .modal-bg { position: fixed; inset: 0; background: rgba(5,8,20,.78); z-index: 100; display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+    .modal-card { width: min(760px, 100%); background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; max-height: 92vh; overflow-y: auto; }
+
+    .toast { position: fixed; right: 20px; bottom: 20px; z-index: 200; background: var(--gold); color: var(--navy); padding: 10px 16px; border-radius: 10px; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+
+    @media (max-width: 960px) {
+      .shell { grid-template-columns: 1fr; }
+      .side { position: fixed; left: -260px; width: 240px; z-index: 80; transition: left .2s; }
+      .side.is-open { left: 0; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    var S = {
+      user: null,
+      csrf: "",
+      needsSetup: false,
+      route: "/crm/",
+      loading: true,
+      error: "",
+      notifications: [],
+      unreadCount: 0,
+      modal: null,
+      mobileNavOpen: false,
+      dealsView: "kanban",
+      data: {}
+    };
+
+    var NAV_ITEMS = [
+      { path: "/crm/", label: "Dashboard", perm: null },
+      { path: "/crm/leads", label: "Lead Inbox", perm: "leads.view" },
+      { path: "/crm/customers", label: "Customers", perm: "customers.view" },
+      { path: "/crm/deals", label: "Deals Pipeline", perm: "deals.view" },
+      { path: "/crm/tasks", label: "Tasks & Follow-ups", perm: "tasks.view" },
+      { path: "/crm/inventory", label: "Inventory & Holds", perm: "inventory.view" },
+      { path: "/crm/sourcing", label: "Sourcing Requests", perm: "sourcing.view" },
+      { path: "/crm/quotes", label: "Quotes & Freight", perm: "quotes.view" },
+      { path: "/crm/orders", label: "Orders & Invoices", perm: "orders.view" },
+      { path: "/crm/finance", label: "Payments & Profit", perm: "payments.view" },
+      { path: "/crm/shipments", label: "Export & Logistics", perm: "shipments.view" },
+      { path: "/crm/documents", label: "Documents", perm: "documents.view" },
+      { path: "/crm/reports", label: "Reports & CSV", perm: "reports.view" },
+      { path: "/crm/staff", label: "Staff & Roles", perm: "staff.view" },
+      { path: "/crm/settings", label: "Company & Bank", perm: "settings.view" },
+      { path: "/crm/audit", label: "Audit Trail", perm: "audit.view" },
+      { path: "/crm/migration", label: "Migration & Backup", perm: "migration.manage" }
+    ];
+
+    function esc(v) {
+      return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+      });
+    }
+
+    function can(perm) {
+      if (!perm) return true;
+      return S.user && Array.isArray(S.user.permissions) && S.user.permissions.indexOf(perm) !== -1;
+    }
+
+    function toast(msg) {
+      var el = document.getElementById("toast");
+      el.textContent = msg;
+      el.hidden = false;
+      clearTimeout(toast._t);
+      toast._t = setTimeout(function () { el.hidden = true; }, 2800);
+    }
+
+    async function api(url, opts) {
+      opts = opts || {};
+      var headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+      if (opts.method && opts.method !== "GET" && S.csrf) {
+        headers["X-CSRF-Token"] = S.csrf;
+      }
+      var res = await fetch(url, Object.assign({ credentials: "same-origin", headers: headers }, opts));
+      var json = {};
+      try { json = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        var err = new Error(json.error || ("Request failed (" + res.status + ")"));
+        err.status = res.status;
+        throw err;
+      }
+      return json;
+    }
+
+    function navigate(path) {
+      S.mobileNavOpen = false;
+      if (window.location.pathname + window.location.search !== path) {
+        window.history.pushState({}, "", path);
+      }
+      S.route = window.location.pathname;
+      loadRouteData();
+    }
+
+    window.addEventListener("popstate", function () {
+      S.route = window.location.pathname;
+      loadRouteData();
+    });
+
+    async function init() {
+      S.route = window.location.pathname;
+      S.loading = true;
+      S.error = "";
+      render();
+      try {
+        var st = await api("/api/auth/setup-status");
+        S.needsSetup = !!st.needs_setup;
+        if (!S.needsSetup) {
+          try {
+            var me = await api("/api/auth/me");
+            S.user = me.user;
+            S.csrf = me.csrf_token;
+            await refreshNotifications();
+            await loadRouteData();
+          } catch (e) {
+            if (e.status === 401) {
+              S.user = null;
+            } else {
+              S.error = e.message;
+            }
+          }
+        }
+      } catch (e) {
+        S.error = "Unable to connect to CRM server: " + e.message;
+      }
+      S.loading = false;
+      render();
+    }
+
+    async function refreshNotifications() {
+      if (!S.user) return;
+      try {
+        var n = await api("/api/crm/notifications");
+        S.notifications = n.items || [];
+        S.unreadCount = n.unread || 0;
+      } catch (_) {}
+    }
+
+    async function loadRouteData() {
+      if (!S.user) { render(); return; }
+      S.loading = true;
+      S.error = "";
+      render();
+      var r = S.route.replace(/\/+$/, "") || "/crm";
+      try {
+        if (r === "/crm") {
+          S.data.dash = await api("/api/crm/dashboard");
+        } else if (r === "/crm/leads") {
+          var q = S.data.leadQuery || "";
+          S.data.leads = await api("/api/crm/leads" + (q ? "?" + q : ""));
+          if (can("staff.view")) S.data.staff = await api("/api/crm/staff");
+        } else if (r === "/crm/customers") {
+          S.data.customers = await api("/api/crm/customers");
+        } else if (r.indexOf("/crm/customers/") === 0) {
+          var cid = r.split("/")[3];
+          S.data.customerProfile = await api("/api/crm/customers/" + encodeURIComponent(cid));
+          S.data.commTemplates = (await api("/api/crm/comm-templates")).templates || [];
+        } else if (r === "/crm/deals") {
+          S.data.deals = await api("/api/crm/deals");
+          S.data.customers = await api("/api/crm/customers");
+          S.data.inventory = await api("/api/crm/inventory");
+        } else if (r === "/crm/tasks") {
+          var b = S.data.taskBucket || "";
+          S.data.tasks = await api("/api/crm/tasks" + (b ? "?bucket=" + encodeURIComponent(b) : ""));
+          if (can("staff.view")) S.data.staff = await api("/api/crm/staff");
+          if (can("customers.view")) S.data.customers = await api("/api/crm/customers");
+        } else if (r === "/crm/inventory") {
+          S.data.inventory = await api("/api/crm/inventory");
+          if (can("customers.view")) S.data.customers = await api("/api/crm/customers");
+        } else if (r === "/crm/sourcing") {
+          S.data.sourcing = await api("/api/crm/sourcing");
+          if (can("customers.view")) S.data.customers = await api("/api/crm/customers");
+        } else if (r === "/crm/quotes") {
+          S.data.quotes = await api("/api/crm/quotes");
+          S.data.freight = await api("/api/crm/freight-rates");
+          S.data.ports = await api("/api/crm/ports");
+          if (can("customers.view")) S.data.customers = await api("/api/crm/customers");
+          if (can("deals.view")) S.data.deals = await api("/api/crm/deals");
+          if (can("inventory.view")) S.data.inventory = await api("/api/crm/inventory");
+        } else if (r === "/crm/orders") {
+          S.data.orders = await api("/api/crm/orders");
+          S.data.invoices = await api("/api/crm/invoices");
+        } else if (r === "/crm/finance") {
+          S.data.payments = await api("/api/crm/payments");
+          S.data.invoices = await api("/api/crm/invoices");
+          if (can("expenses.view")) S.data.expenses = await api("/api/crm/expenses");
+          if (can("reports.profit")) S.data.financial = await api("/api/crm/reports/financial");
+        } else if (r === "/crm/shipments") {
+          S.data.shipments = await api("/api/crm/shipments");
+          S.data.orders = await api("/api/crm/orders");
+        } else if (r === "/crm/documents") {
+          S.data.documents = await api("/api/crm/documents");
+          if (can("customers.view")) S.data.customers = await api("/api/crm/customers");
+          if (can("orders.view")) S.data.orders = await api("/api/crm/orders");
+        } else if (r === "/crm/reports") {
+          S.data.dash = await api("/api/crm/dashboard");
+        } else if (r === "/crm/staff") {
+          S.data.staff = await api("/api/crm/staff");
+        } else if (r === "/crm/settings") {
+          S.data.settings = await api("/api/crm/settings");
+        } else if (r === "/crm/audit") {
+          S.data.audit = await api("/api/crm/audit");
+        } else if (r === "/crm/migration") {
+          S.data.backups = await api("/api/crm/backups");
+        }
+      } catch (e) {
+        S.error = e.message;
+      }
+      S.loading = false;
+      render();
+    }
+
+    function render() {
+      var root = document.getElementById("app");
+      if (S.loading && !S.user && !S.needsSetup) {
+        root.innerHTML = '<div class="auth-wrap"><div class="auth-box"><p>Connecting to Abbasi Auto Machinery CRM...</p></div></div>';
+        return;
+      }
+      if (S.needsSetup) {
+        root.innerHTML = renderOwnerSetup();
+        bindAuthHandlers();
+        return;
+      }
+      if (!S.user) {
+        root.innerHTML = renderLogin();
+        bindAuthHandlers();
+        return;
+      }
+      root.innerHTML = renderShell();
+      bindAppHandlers();
+    }
+
+    function renderOwnerSetup() {
+      return `
+        <div class="auth-wrap">
+          <div class="auth-box">
+            <img src="/logo-dark.png?v=2" alt="Abbasi Auto Machinery" style="height:44px;margin-bottom:14px;" />
+            <h2>Initial Owner Setup</h2>
+            <p style="color:var(--muted);font-size:13px;margin-bottom:16px;">Create the primary Owner account to secure your CRM. No default password exists.</p>
+            ${S.error ? `<div class="alert alert--err">${esc(S.error)}</div>` : ""}
+            <form id="setup-form">
+              <div style="margin-bottom:10px;"><label class="lbl">Full Name</label><input class="inp" name="name" required /></div>
+              <div style="margin-bottom:10px;"><label class="lbl">Owner Email</label><input class="inp" name="email" type="email" required /></div>
+              <div style="margin-bottom:10px;"><label class="lbl">Phone</label><input class="inp" name="phone" /></div>
+              <div style="margin-bottom:16px;"><label class="lbl">Password (min 8 chars)</label><input class="inp" name="password" type="password" minlength="8" required /></div>
+              <button class="btn btn--gold" style="width:100%;" type="submit">Create Owner Account</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLogin() {
+      return `
+        <div class="auth-wrap">
+          <div class="auth-box">
+            <img src="/logo-dark.png?v=2" alt="Abbasi Auto Machinery" style="height:44px;margin-bottom:14px;" />
+            <h2>Staff CRM Sign In</h2>
+            <p style="color:var(--muted);font-size:13px;margin-bottom:16px;">ABBASI TRADING LLC · Gunma, Japan</p>
+            ${S.error ? `<div class="alert alert--err">${esc(S.error)}</div>` : ""}
+            <form id="login-form">
+              <div style="margin-bottom:10px;"><label class="lbl">Email</label><input class="inp" name="email" type="email" required autocomplete="username" /></div>
+              <div style="margin-bottom:10px;"><label class="lbl">Password</label><input class="inp" name="password" type="password" required autocomplete="current-password" /></div>
+              <div style="margin-bottom:16px;"><label class="lbl">Authenticator Code (if MFA enabled)</label><input class="inp" name="totp_code" placeholder="6-digit code" autocomplete="one-time-code" /></div>
+              <button class="btn btn--gold" style="width:100%;" type="submit">Sign In to CRM</button>
+            </form>
+            <div style="margin-top:14px;display:flex;justify-content:space-between;font-size:12px;">
+              <a href="/">← Back to Public Website</a>
+              <a href="/invoice.html">Legacy Invoice Tool</a>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderShell() {
+      var curPath = S.route.replace(/\/+$/, "") || "/crm";
+      var navHtml = NAV_ITEMS.filter(function (n) { return can(n.perm); }).map(function (n) {
+        var norm = n.path.replace(/\/+$/, "") || "/crm";
+        var active = (curPath === norm) || (norm !== "/crm" && curPath.indexOf(norm + "/") === 0);
+        return `<button class="nav-btn ${active ? "is-on" : ""}" data-nav="${esc(n.path)}"><span>${esc(n.label)}</span></button>`;
+      }).join("");
+
+      return `
+        <div class="shell">
+          <aside class="side ${S.mobileNavOpen ? "is-open" : ""}">
+            <div class="side__brand">
+              <img src="/logo-dark.png?v=2" alt="AAM" />
+            </div>
+            ${navHtml}
+            <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+              <a class="btn btn--sm" href="/" target="_blank">Public Site ↗</a>
+              <a class="btn btn--sm" href="/invoice.html" target="_blank">Legacy Invoice ↗</a>
+              <button class="btn btn--err btn--sm" id="btn-logout">Sign Out</button>
+            </div>
+          </aside>
+          <div class="main">
+            <header class="topbar">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <button class="btn btn--sm" id="btn-mob-nav" aria-label="Toggle Menu">☰</button>
+                <strong style="font-family:var(--font-h);">Abbasi Auto Machinery · CRM</strong>
+                <span class="pill pill--gold">${esc(S.user.role.toUpperCase())}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <button class="btn btn--sm" id="btn-notif">🔔 ${S.unreadCount}</button>
+                <span style="font-size:12.5px;color:var(--muted);">${esc(S.user.name)}</span>
+                <button class="btn btn--sm" id="btn-security">Security</button>
+              </div>
+            </header>
+            <main class="content">
+              ${S.error ? `<div class="alert alert--err">${esc(S.error)} <button class="btn btn--sm" id="btn-retry">Retry</button></div>` : ""}
+              ${S.loading ? `<div class="card">Loading...</div>` : renderRouteView(curPath)}
+            </main>
+          </div>
+        </div>
+        ${S.modal ? `<div class="modal-bg" id="modal-bg"><div class="modal-card">${S.modal}</div></div>` : ""}
+      `;
+    }
+
+    function renderRouteView(r) {
+      if (r === "/crm") return viewDashboard();
+      if (r === "/crm/leads") return viewLeads();
+      if (r === "/crm/customers") return viewCustomers();
+      if (r.indexOf("/crm/customers/") === 0) return viewCustomerProfile();
+      if (r === "/crm/deals") return viewDeals();
+      if (r === "/crm/tasks") return viewTasks();
+      if (r === "/crm/inventory") return viewInventory();
+      if (r === "/crm/sourcing") return viewSourcing();
+      if (r === "/crm/quotes") return viewQuotes();
+      if (r === "/crm/orders") return viewOrders();
+      if (r === "/crm/finance") return viewFinance();
+      if (r === "/crm/shipments") return viewShipments();
+      if (r === "/crm/documents") return viewDocuments();
+      if (r === "/crm/reports") return viewReports();
+      if (r === "/crm/staff") return viewStaff();
+      if (r === "/crm/settings") return viewSettings();
+      if (r === "/crm/audit") return viewAudit();
+      if (r === "/crm/migration") return viewMigration();
+      return `<div class="card"><h2>Page not found</h2><button class="btn" data-nav="/crm/">Go to Dashboard</button></div>`;
+    }
+
+    function viewDashboard() {
+      var d = S.data.dash || { kpis: {} };
+      var k = d.kpis || {};
+      var fin = d.financials;
+      return `
+        <h2>Operations Dashboard</h2>
+        <p style="color:var(--muted);margin-bottom:16px;">Live database overview · Timezone: Asia/Tokyo (stored in UTC)</p>
+        <div class="grid-4" style="margin-bottom:16px;">
+          <div class="kpi" data-nav="/crm/leads"><div class="kpi__lbl">Unassigned Leads</div><div class="kpi__val kpi__val--gold">${esc(k.unassigned_leads || 0)}</div></div>
+          <div class="kpi" data-nav="/crm/tasks"><div class="kpi__lbl">Tasks Today / Overdue</div><div class="kpi__val">${esc(k.tasks_today || 0)} / <span style="color:var(--err)">${esc(k.overdue_tasks || 0)}</span></div></div>
+          <div class="kpi" data-nav="/crm/deals"><div class="kpi__lbl">Open Deals / Won</div><div class="kpi__val">${esc(k.open_deals || 0)} / <span style="color:var(--ok)">${esc(k.won_deals || 0)}</span></div></div>
+          <div class="kpi" data-nav="/crm/inventory"><div class="kpi__lbl">Stock Avail / Res / Sold</div><div class="kpi__val">${esc(k.inventory_available || 0)} / ${esc(k.inventory_reserved || 0)} / ${esc(k.inventory_sold || 0)}</div></div>
+          <div class="kpi" data-nav="/crm/shipments"><div class="kpi__lbl">Active Shipments</div><div class="kpi__val">${esc(k.upcoming_shipments || 0)}</div></div>
+          <div class="kpi" data-nav="/crm/finance"><div class="kpi__lbl">Pending Payment Proofs</div><div class="kpi__val">${esc(k.pending_payment_verifications || 0)}</div></div>
+        </div>
+        ${fin ? `
+          <div class="card">
+            <h3>${esc(fin.report_label)}</h3>
+            <div class="grid-4">
+              <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val">USD ${esc(fin.invoiced_sales_usd)}</div></div>
+              <div><div class="kpi__lbl">Cash Received (Verified)</div><div class="kpi__val" style="color:var(--ok)">USD ${esc(fin.cash_received_usd)}</div></div>
+              <div><div class="kpi__lbl">Outstanding</div><div class="kpi__val" style="color:var(--warn)">USD ${esc(fin.outstanding_usd)}</div></div>
+              <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold">USD ${esc(fin.realized_deal_profit_usd)}</div></div>
+            </div>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    function viewLeads() {
+      var res = S.data.leads || { items: [], total: 0 };
+      var staff = (S.data.staff && S.data.staff.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Lead Inbox (${esc(res.total)})</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input class="inp" id="lead-q" placeholder="Search name, ref, stock, country..." style="width:240px;" />
+            <button class="btn" id="btn-lead-search">Search</button>
+            <button class="btn" id="btn-lead-unassigned">Unassigned Queue</button>
+            ${can("leads.manage") ? `<button class="btn btn--gold" id="btn-new-lead">+ Manual Lead</button>` : ""}
+          </div>
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Ref / Source</th><th>Customer</th><th>Vehicle / Stock</th><th>Port &amp; Terms</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${res.items.length ? res.items.map(function (l) {
+                var pClass = l.priority === "Hot" ? "pill--err" : (l.priority === "Warm" ? "pill--gold" : "pill--info");
+                return `<tr>
+                  <td><b>${esc(l.ref_no)}</b><br><span class="pill">${esc(l.source)}</span><br><small style="color:var(--muted)">${esc((l.created_at || "").slice(0, 16).replace("T", " "))}</small></td>
+                  <td><b>${esc(l.customer_name)}</b><br><small>${esc(l.email)} · ${esc(l.phone)}</small><br><small style="color:var(--muted)">${esc(l.country)}</small>${l.matched_customer_id && !l.customer_id ? `<br><span class="pill pill--warn">Matched: ${esc(l.customer_code || l.matched_customer_id)}</span>` : ""}</td>
+                  <td>${esc(l.vehicle_label)}<br><small style="color:var(--muted)">Qty: ${esc(l.desired_quantity)}</small></td>
+                  <td>${esc(l.port || "TBD")}<br><span class="pill">${esc(l.trade_terms || "FOB")}</span></td>
+                  <td>
+                    <select class="inp lead-prio" data-id="${esc(l.id)}" style="min-height:30px;width:95px;">
+                      ${["Hot","Warm","Cold"].map(function (p) { return `<option ${l.priority === p ? "selected" : ""}>${p}</option>`; }).join("")}
+                    </select>
+                  </td>
+                  <td>
+                    <select class="inp lead-status" data-id="${esc(l.id)}" style="min-height:30px;width:115px;">
+                      ${["New","Contacted","Qualified","Converted","Closed","Duplicate"].map(function (st) { return `<option ${l.status === st ? "selected" : ""}>${st}</option>`; }).join("")}
+                    </select>
+                  </td>
+                  <td>
+                    ${can("leads.assign") ? `
+                      <select class="inp lead-assign" data-id="${esc(l.id)}" style="min-height:30px;width:130px;">
+                        <option value="">Unassigned</option>
+                        ${staff.map(function (s) { return `<option value="${esc(s.id)}" ${l.assigned_staff_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`; }).join("")}
+                      </select>
+                    ` : esc(l.assigned_staff_name || "Unassigned")}
+                  </td>
+                  <td>
+                    ${l.status !== "Converted" ? `<button class="btn btn--gold btn--sm lead-convert" data-id="${esc(l.id)}">Convert → Deal</button>` : `<button class="btn btn--sm" data-nav="/crm/customers/${esc(l.customer_id)}">View Buyer</button>`}
+                  </td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No leads found.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewCustomers() {
+      var items = (S.data.customers && S.data.customers.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h2>Customers &amp; Importers (${items.length})</h2>
+          ${can("customers.manage") ? `<button class="btn btn--gold" id="btn-new-cust">+ Add Customer</button>` : ""}
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Code</th><th>Name / Company</th><th>Type</th><th>Contact</th><th>Country / Port</th><th>Deals / Orders</th><th>Action</th></tr></thead>
+            <tbody>
+              ${items.length ? items.map(function (c) {
+                return `<tr>
+                  <td><b>${esc(c.customer_code)}</b></td>
+                  <td><b>${esc(c.name)}</b><br><small style="color:var(--muted)">${esc(c.company_name)}</small></td>
+                  <td><span class="pill">${esc(c.customer_type)}</span></td>
+                  <td>${esc(c.email)}<br><small>${esc(c.phone)}</small></td>
+                  <td>${esc(c.country)}<br><small style="color:var(--muted)">${esc(c.default_port)}</small></td>
+                  <td>${esc(c.deal_count)} deals · ${esc(c.order_count)} orders</td>
+                  <td><button class="btn btn--sm" data-nav="/crm/customers/${esc(c.id)}">Open Profile</button></td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No customers yet.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewCustomerProfile() {
+      var p = S.data.customerProfile;
+      if (!p) return `<div class="card">Customer not found.</div>`;
+      var c = p.customer;
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <div>
+            <button class="btn btn--sm" data-nav="/crm/customers">← Customers</button>
+            <h2 style="margin-top:8px;">${esc(c.name)} <span class="pill pill--gold">${esc(c.customer_code)}</span> <span class="pill">${esc(c.customer_type)}</span></h2>
+            <p style="color:var(--muted);margin:0;">${esc(c.company_name)} · ${esc(c.email)} · ${esc(c.phone)} · ${esc(c.country)} (${esc(c.default_port)})</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            ${can("deals.manage") ? `<button class="btn btn--gold" id="btn-cust-new-deal" data-cid="${esc(c.id)}">+ New Deal</button>` : ""}
+            ${can("comms.manage") ? `<button class="btn" id="btn-cust-comm" data-cid="${esc(c.id)}">+ Log / Template Message</button>` : ""}
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Deals (${p.deals.length})</h3>
+            ${p.deals.map(function (d) {
+              return `<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;">
+                <div><b>${esc(d.deal_no)}</b> · ${esc(d.title)}<br><small style="color:var(--muted)">Stage: ${esc(d.stage)} · USD ${esc(d.expected_value_usd)}</small></div>
+                <span class="pill pill--gold">${esc(d.stage)}</span>
+              </div>`;
+            }).join("") || '<p style="color:var(--muted);">No deals yet.</p>'}
+          </div>
+          <div class="card">
+            <h3>Communications &amp; Timeline (${p.comms.length})</h3>
+            ${p.comms.map(function (m) {
+              return `<div style="padding:8px 0;border-bottom:1px solid var(--border);">
+                <span class="pill">${esc(m.channel)}</span> <span class="pill pill--info">${esc(m.status)}</span> <small style="color:var(--muted)">${esc((m.created_at || "").slice(0,16))} by ${esc(m.staff_name)}</small>
+                <div style="margin-top:4px;">${esc(m.body)}</div>
+              </div>`;
+            }).join("") || '<p style="color:var(--muted);">No communications logged.</p>'}
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Orders &amp; Shipments</h3>
+            ${p.orders.map(function (o) { return `<div><b>${esc(o.order_no)}</b> · ${esc(o.trade_terms)} · USD ${esc(o.total_usd)} · <span class="pill">${esc(o.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No orders.</p>'}
+            ${p.shipments.map(function (s) { return `<div style="margin-top:6px;">🚢 <b>${esc(s.shipment_ref)}</b> · ${esc(s.status)} · DHL: ${esc(s.dhl_tracking || "—")}</div>`; }).join("")}
+          </div>
+          <div class="card">
+            <h3>Inquiries (${p.inquiries.length}) &amp; Tasks (${p.tasks.length})</h3>
+            ${p.inquiries.map(function (i) { return `<div><b>${esc(i.ref_no)}</b> · ${esc(i.vehicle_label)} · <span class="pill">${esc(i.status)}</span></div>`; }).join("")}
+            ${p.tasks.map(function (t) { return `<div style="margin-top:6px;">✅ <b>${esc(t.title)}</b> · Due ${esc(t.due_at.slice(0,16))} (${esc(t.status)})</div>`; }).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function viewDeals() {
+      var res = S.data.deals || { items: [], stages: [] };
+      var stages = res.stages || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Deals Pipeline (${res.items.length})</h2>
+          <div style="display:flex;gap:8px;">
+            <button class="btn ${S.dealsView === "kanban" ? "btn--gold" : ""}" id="btn-deals-kanban">Kanban</button>
+            <button class="btn ${S.dealsView === "list" ? "btn--gold" : ""}" id="btn-deals-list">List</button>
+            ${can("deals.manage") ? `<button class="btn btn--gold" id="btn-new-deal">+ New Deal</button>` : ""}
+          </div>
+        </div>
+        ${S.dealsView === "kanban" ? `
+          <div class="kanban">
+            ${stages.map(function (st) {
+              var cols = res.items.filter(function (d) { return d.stage === st; });
+              return `<div class="k-col">
+                <div class="k-col__hd"><span>${esc(st)}</span><span>${cols.length}</span></div>
+                ${cols.map(function (d) {
+                  return `<div class="k-card">
+                    <b>${esc(d.deal_no)}</b>
+                    <div style="font-size:13px;margin:2px 0;">${esc(d.title)}</div>
+                    <small style="color:var(--muted)">${esc(d.customer_name)} · USD ${esc(d.expected_value_usd)}</small>
+                    <div style="margin-top:8px;">
+                      <select class="inp deal-stage-sel" data-id="${esc(d.id)}" style="min-height:28px;font-size:12px;">
+                        ${stages.map(function (s2) { return `<option ${d.stage === s2 ? "selected" : ""}>${esc(s2)}</option>`; }).join("")}
+                      </select>
+                    </div>
+                  </div>`;
+                }).join("")}
+              </div>`;
+            }).join("")}
+          </div>
+        ` : `
+          <div class="card tbl-wrap">
+            <table>
+              <thead><tr><th>Deal No</th><th>Title</th><th>Customer</th><th>Value</th><th>Terms / Port</th><th>Stage</th><th>Change Stage</th></tr></thead>
+              <tbody>
+                ${res.items.map(function (d) {
+                  return `<tr>
+                    <td><b>${esc(d.deal_no)}</b></td>
+                    <td>${esc(d.title)}</td>
+                    <td><a href="#" data-nav="/crm/customers/${esc(d.customer_id)}">${esc(d.customer_name)}</a></td>
+                    <td>USD ${esc(d.expected_value_usd)}</td>
+                    <td>${esc(d.trade_terms)} · ${esc(d.destination_port)}</td>
+                    <td><span class="pill pill--gold">${esc(d.stage)}</span></td>
+                    <td>
+                      <select class="inp deal-stage-sel" data-id="${esc(d.id)}" style="min-height:30px;width:170px;">
+                        ${stages.map(function (s2) { return `<option ${d.stage === s2 ? "selected" : ""}>${esc(s2)}</option>`; }).join("")}
+                      </select>
+                    </td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        `}
+      `;
+    }
+
+    function viewTasks() {
+      var res = S.data.tasks || { items: [] };
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Tasks &amp; Follow-Ups (${res.items.length})</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn ${!S.data.taskBucket ? "btn--gold" : ""}" data-tbucket="">All</button>
+            <button class="btn ${S.data.taskBucket === "today" ? "btn--gold" : ""}" data-tbucket="today">Today</button>
+            <button class="btn ${S.data.taskBucket === "upcoming" ? "btn--gold" : ""}" data-tbucket="upcoming">Upcoming</button>
+            <button class="btn ${S.data.taskBucket === "overdue" ? "btn--gold" : ""}" data-tbucket="overdue">Overdue</button>
+            <button class="btn" id="btn-run-sched">Check Reminders</button>
+            <button class="btn btn--gold" id="btn-new-task">+ New Task</button>
+          </div>
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Task</th><th>Customer / Deal</th><th>Assignee</th><th>Due At</th><th>Priority</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${res.items.length ? res.items.map(function (t) {
+                return `<tr>
+                  <td><b>${esc(t.title)}</b><br><small style="color:var(--muted)">${esc(t.description)}</small></td>
+                  <td>${esc(t.customer_name || "—")} ${t.deal_no ? "· " + esc(t.deal_no) : ""}</td>
+                  <td>${esc(t.assigned_to_name)}</td>
+                  <td>${esc(t.due_at.replace("T", " ").slice(0, 16))}</td>
+                  <td><span class="pill">${esc(t.priority)}</span></td>
+                  <td><span class="pill ${t.status === "Completed" ? "pill--ok" : "pill--warn"}">${esc(t.status)}</span></td>
+                  <td>${t.status === "Open" ? `<button class="btn btn--ok btn--sm task-done" data-id="${esc(t.id)}">Complete</button>` : esc(t.completion_notes || "Done")}</td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No tasks in this view.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewInventory() {
+      var items = (S.data.inventory && S.data.inventory.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Unified Inventory &amp; Holds (${items.length})</h2>
+          ${can("inventory.manage") ? `<button class="btn btn--gold" id="btn-new-inv">+ Add Vehicle</button>` : ""}
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Photo</th><th>Stock ID</th><th>Vehicle</th><th>Yard / Origin</th><th>Status / Hold</th><th>Pricing</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${items.map(function (i) {
+                var stClass = i.status === "Sold" ? "pill--err" : (i.status === "Reserved" || i.status === "On Hold" ? "pill--warn" : "pill--ok");
+                return `<tr>
+                  <td><img src="/${esc(i.image)}" style="width:68px;height:48px;object-fit:cover;border-radius:6px;" onerror="this.src='/hero.jpg'" /></td>
+                  <td><b>${esc(i.stock_id)}</b><br><small style="color:var(--muted)">${esc(i.chassis_no)}</small></td>
+                  <td><b>${esc(i.year)} ${esc(i.make)} ${esc(i.model)}</b><br><small style="color:var(--muted)">${esc(i.mileage)} · ${esc(i.engine)} · ${esc(i.steering)}</small></td>
+                  <td>${esc(i.yard_location)}<br><small>${esc(i.origin)}</small></td>
+                  <td><span class="pill ${stClass}">${esc(i.status)}</span>${i.active_hold_id ? `<br><small style="color:var(--warn)">Hold: ${esc(i.active_hold_customer_name || i.active_hold_staff_name)} until ${esc((i.active_hold_expires_at || "").slice(0,16))}</small>` : ""}</td>
+                  <td>USD ${esc(i.sale_price_usd)}${i.purchase_cost_jpy !== undefined ? `<br><small style="color:var(--muted)">Cost: JPY ${esc(i.purchase_cost_jpy)}</small>` : ""}</td>
+                  <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${can("inventory.hold") && (i.status === "Available" || i.status === "New Arrival") ? `<button class="btn btn--sm inv-hold" data-id="${esc(i.id)}">Hold / Reserve</button>` : ""}
+                    ${can("inventory.hold") && i.active_hold_id ? `<button class="btn btn--warn btn--sm inv-release" data-hid="${esc(i.active_hold_id)}">Release</button>` : ""}
+                    ${can("inventory.manage") ? `<button class="btn btn--sm inv-edit" data-id="${esc(i.id)}">Edit</button>` : ""}
+                  </td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewSourcing() {
+      var items = (S.data.sourcing && S.data.sourcing.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h2>Sourcing Requests (${items.length})</h2>
+          ${can("sourcing.manage") ? `<button class="btn btn--gold" id="btn-new-src">+ New Sourcing Request</button>` : ""}
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Ref</th><th>Customer</th><th>Requested Vehicle</th><th>Budget / Qty</th><th>Destination</th><th>Status</th></tr></thead>
+            <tbody>
+              ${items.length ? items.map(function (s) {
+                return `<tr>
+                  <td><b>${esc(s.ref_no)}</b></td>
+                  <td>${esc(s.customer_name || "—")}</td>
+                  <td><b>${esc(s.make)} ${esc(s.model)}</b> (${esc(s.min_year || "Any")}–${esc(s.max_year || "Any")})<br><small>${esc(s.specs)}</small></td>
+                  <td>USD ${esc(s.max_budget_usd)} · Qty ${esc(s.quantity)}</td>
+                  <td>${esc(s.destination_port)}</td>
+                  <td><span class="pill pill--gold">${esc(s.status)}</span></td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No sourcing requests.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewQuotes() {
+      var quotes = (S.data.quotes && S.data.quotes.items) || [];
+      var rates = (S.data.freight && S.data.freight.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Quotations &amp; Freight Rates</h2>
+          <div style="display:flex;gap:8px;">
+            ${can("quotes.manage") ? `<button class="btn" id="btn-new-rate">+ Freight Rate</button><button class="btn btn--gold" id="btn-new-quote">+ Create Quote</button>` : ""}
+          </div>
+        </div>
+        <div class="card tbl-wrap">
+          <h3>Quotations (${quotes.length})</h3>
+          <table>
+            <thead><tr><th>Quote No</th><th>Version</th><th>Customer</th><th>Terms / Route</th><th>Total USD</th><th>Valid Until</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${quotes.length ? quotes.map(function (q) {
+                return `<tr>
+                  <td><b>${esc(q.quote_no)}</b></td>
+                  <td>v${esc(q.version)}</td>
+                  <td>${esc(q.customer_name)}</td>
+                  <td><span class="pill">${esc(q.trade_terms)}</span> ${esc(q.loading_port)} → ${esc(q.destination_port)} (${esc(q.shipping_method)})</td>
+                  <td><b>USD ${esc(q.total_usd)}</b></td>
+                  <td>${esc(q.valid_until)}</td>
+                  <td><span class="pill pill--gold">${esc(q.status)}</span></td>
+                  <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <a class="btn btn--sm" href="/crm/print/quote/${esc(q.id)}" target="_blank">Print / PDF</a>
+                    ${can("quotes.manage") && q.status !== "Superseded" ? `<button class="btn btn--sm q-revise" data-id="${esc(q.id)}">Revise</button>` : ""}
+                    ${can("invoices.manage") && q.status !== "Superseded" && q.status !== "Accepted" ? `<button class="btn btn--gold btn--sm q-convert" data-id="${esc(q.id)}">Convert → Order &amp; PI</button>` : ""}
+                  </td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No quotations yet.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div class="card tbl-wrap">
+          <h3>Active Freight Rates (${rates.length})</h3>
+          <table>
+            <thead><tr><th>Origin</th><th>Destination</th><th>Method</th><th>Category</th><th>Rate USD</th><th>Valid Window</th></tr></thead>
+            <tbody>
+              ${rates.length ? rates.map(function (r) {
+                return `<tr><td>${esc(r.origin_port)}</td><td><b>${esc(r.destination_port)}</b></td><td>${esc(r.shipping_method)}</td><td>${esc(r.vehicle_category)}</td><td><b>USD ${esc(r.rate_usd)}</b></td><td>${esc(r.valid_from)} → ${esc(r.valid_until)}</td></tr>`;
+              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No freight rates configured (missing rates require manual review).</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewOrders() {
+      var orders = (S.data.orders && S.data.orders.items) || [];
+      var invs = (S.data.invoices && S.data.invoices.items) || [];
+      return `
+        <h2>Orders &amp; Invoices</h2>
+        <div class="card tbl-wrap">
+          <h3>Orders (${orders.length})</h3>
+          <table>
+            <thead><tr><th>Order No</th><th>Customer</th><th>Route &amp; Terms</th><th>Total USD</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${orders.length ? orders.map(function (o) {
+                return `<tr>
+                  <td><b>${esc(o.order_no)}</b></td>
+                  <td>${esc(o.customer_name)}</td>
+                  <td>${esc(o.trade_terms)} · ${esc(o.loading_port)} → ${esc(o.destination_port)}</td>
+                  <td><b>USD ${esc(o.total_usd)}</b></td>
+                  <td><span class="pill ${o.needs_review ? "pill--err" : "pill--gold"}">${esc(o.status)}</span>${o.review_reason ? `<br><small style="color:var(--err)">${esc(o.review_reason)}</small>` : ""}</td>
+                  <td>${can("invoices.manage") ? `<button class="btn btn--sm ord-ci" data-id="${esc(o.id)}">Issue Commercial Invoice</button>` : ""}</td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No orders yet.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        <div class="card tbl-wrap">
+          <h3>Proforma &amp; Commercial Invoices (${invs.length})</h3>
+          <table>
+            <thead><tr><th>Invoice No</th><th>Type</th><th>Order</th><th>Customer</th><th>Total USD</th><th>Verified Paid</th><th>Status</th><th>Print</th></tr></thead>
+            <tbody>
+              ${invs.length ? invs.map(function (i) {
+                return `<tr>
+                  <td><b>${esc(i.invoice_no)}</b></td>
+                  <td><span class="pill">${esc(i.invoice_type)}</span></td>
+                  <td>${esc(i.order_no || "—")}</td>
+                  <td>${esc(i.customer_name)}</td>
+                  <td>USD ${esc(i.total_usd)}</td>
+                  <td style="color:var(--ok)">USD ${esc(i.paid_usd)}</td>
+                  <td><span class="pill pill--gold">${esc(i.status)}</span></td>
+                  <td><a class="btn btn--sm" href="/crm/print/invoice/${esc(i.id)}" target="_blank">Print / PDF</a></td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No invoices yet.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewFinance() {
+      var pays = (S.data.payments && S.data.payments.items) || [];
+      var exps = (S.data.expenses && S.data.expenses.items) || [];
+      var fin = S.data.financial;
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Payments &amp; Management Profit</h2>
+          <div style="display:flex;gap:8px;">
+            ${can("payments.upload_proof") ? `<button class="btn btn--gold" id="btn-new-pay">+ Record Payment Proof</button>` : ""}
+            ${can("expenses.manage") ? `<button class="btn" id="btn-new-exp">+ Record Expense</button>` : ""}
+          </div>
+        </div>
+        ${fin ? `
+          <div class="card grid-4">
+            <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val">USD ${esc(fin.invoiced_sales_usd)}</div></div>
+            <div><div class="kpi__lbl">Verified Cash Received</div><div class="kpi__val" style="color:var(--ok)">USD ${esc(fin.cash_received_usd)}</div></div>
+            <div><div class="kpi__lbl">Total Expenses</div><div class="kpi__val">USD ${esc(fin.total_expenses_usd)}</div></div>
+            <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold">USD ${esc(fin.realized_deal_profit_usd)}</div></div>
+          </div>
+        ` : ""}
+        <div class="card tbl-wrap">
+          <h3>Payments (${pays.length})</h3>
+          <table>
+            <thead><tr><th>Ref</th><th>Invoice / Order</th><th>Customer</th><th>Amount USD</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${pays.length ? pays.map(function (p) {
+                var sc = p.status === "Verified" ? "pill--ok" : (p.status === "Reversed" ? "pill--err" : "pill--warn");
+                return `<tr>
+                  <td><b>${esc(p.payment_ref)}</b></td>
+                  <td>${esc(p.invoice_no || "—")} · ${esc(p.order_no || "")}</td>
+                  <td>${esc(p.customer_name)}</td>
+                  <td><b>USD ${esc(p.amount_usd)}</b></td>
+                  <td>${esc(p.received_date)}</td>
+                  <td><span class="pill ${sc}">${esc(p.status)}</span></td>
+                  <td style="display:flex;gap:6px;">
+                    ${can("payments.verify") && p.status === "Proof Uploaded" ? `<button class="btn btn--ok btn--sm pay-verify" data-id="${esc(p.id)}">Verify Funds</button>` : ""}
+                    ${can("payments.reverse") && p.status !== "Reversed" ? `<button class="btn btn--err btn--sm pay-reverse" data-id="${esc(p.id)}">Reverse</button>` : ""}
+                  </td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No payments recorded.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${can("expenses.view") ? `
+          <div class="card tbl-wrap">
+            <h3>Expenses (${exps.length})</h3>
+            <table>
+              <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Original</th><th>FX Rate</th><th>USD</th></tr></thead>
+              <tbody>
+                ${exps.length ? exps.map(function (e) {
+                  return `<tr><td>${esc(e.expense_date)}</td><td><span class="pill">${esc(e.category)}</span></td><td>${esc(e.description)}</td><td>${esc(e.currency_original)} ${esc(e.amount_original)}</td><td>${esc(e.fx_rate)}</td><td><b>USD ${esc(e.amount_usd)}</b></td></tr>`;
+                }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No expenses recorded.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    function viewShipments() {
+      var ships = (S.data.shipments && S.data.shipments.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h2>Export &amp; Logistics (${ships.length})</h2>
+          ${can("shipments.manage") ? `<button class="btn btn--gold" id="btn-new-ship">+ Create Shipment</button>` : ""}
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Ref / Order</th><th>Consignee</th><th>Route / Vessel</th><th>Status</th><th>B/L &amp; DHL Tracking</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${ships.length ? ships.map(function (s) {
+                return `<tr>
+                  <td><b>${esc(s.shipment_ref)}</b><br><small>${esc(s.order_no)} (${esc(s.order_status)})</small></td>
+                  <td>${esc(s.consignee_name)}</td>
+                  <td>${esc(s.loading_port)} → ${esc(s.destination_port)}<br><small>${esc(s.shipping_method)} · ${esc(s.vessel_name || "Vessel TBD")}</small></td>
+                  <td><span class="pill pill--gold">${esc(s.status)}</span></td>
+                  <td>B/L: ${esc(s.bl_no || "—")}<br>DHL: ${esc(s.dhl_tracking || "—")}${s.bl_released_at ? `<br><span class="pill pill--ok">B/L Released</span>` : ""}</td>
+                  <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${can("shipments.manage") ? `<button class="btn btn--sm ship-edit" data-id="${esc(s.id)}">Update</button>` : ""}
+                    ${can("shipments.release_bl") && !s.bl_released_at ? `<button class="btn btn--ok btn--sm ship-bl" data-id="${esc(s.id)}">Release B/L</button>` : ""}
+                  </td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No shipments yet. Shipments unlock once an order is 100% verified paid.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewDocuments() {
+      var docs = (S.data.documents && S.data.documents.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h2>Private Export Documents (${docs.length})</h2>
+          ${can("documents.manage") ? `<button class="btn btn--gold" id="btn-new-doc">+ Upload Private Document</button>` : ""}
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Type</th><th>Title / File</th><th>Version</th><th>Size</th><th>Uploaded</th><th>Download</th></tr></thead>
+            <tbody>
+              ${docs.length ? docs.map(function (d) {
+                return `<tr>
+                  <td><span class="pill pill--gold">${esc(d.doc_type)}</span></td>
+                  <td><b>${esc(d.title)}</b><br><small style="color:var(--muted)">${esc(d.file_name)}</small></td>
+                  <td>v${esc(d.version)}</td>
+                  <td>${Math.round((d.file_size || 0) / 1024)} KB</td>
+                  <td>${esc((d.created_at || "").slice(0,16))}</td>
+                  <td><a class="btn btn--sm" href="/api/crm/documents/${esc(d.id)}/download">Download</a></td>
+                </tr>`;
+              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No private documents uploaded yet.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewReports() {
+      return `
+        <h2>Reports &amp; Formula-Safe CSV Exports</h2>
+        <div class="card" style="display:flex;gap:12px;flex-wrap:wrap;">
+          ${can("reports.export") ? `
+            <a class="btn btn--gold" href="/api/crm/export/leads">Export Leads CSV</a>
+            <a class="btn btn--gold" href="/api/crm/export/orders">Export Orders CSV</a>
+            ${can("audit.view") ? `<a class="btn" href="/api/crm/export/audit">Export Audit Trail CSV</a>` : ""}
+          ` : `<p style="color:var(--muted);">CSV export requires manager, finance, or owner permissions.</p>`}
+        </div>
+      `;
+    }
+
+    function viewStaff() {
+      var staff = (S.data.staff && S.data.staff.items) || [];
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h2>Staff &amp; Role Access (${staff.length})</h2>
+          ${can("staff.manage") ? `<button class="btn btn--gold" id="btn-new-staff">+ Add Staff Member</button>` : ""}
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Department</th><th>MFA</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${staff.map(function (s) {
+                return `<tr>
+                  <td><b>${esc(s.name)}</b></td>
+                  <td>${esc(s.email)}</td>
+                  <td><span class="pill pill--gold">${esc(s.role)}</span></td>
+                  <td>${esc(s.department)}</td>
+                  <td>${s.mfa_enabled ? '<span class="pill pill--ok">On</span>' : '<span class="pill">Off</span>'}</td>
+                  <td><span class="pill ${s.status === "Active" ? "pill--ok" : "pill--err"}">${esc(s.status)}</span></td>
+                  <td>${can("staff.manage") && s.id !== S.user.id ? `<button class="btn btn--sm staff-toggle" data-id="${esc(s.id)}" data-name="${esc(s.name)}" data-email="${esc(s.email)}" data-role="${esc(s.role)}" data-dept="${esc(s.department)}" data-status="${s.status === "Active" ? "Inactive" : "Active"}">${s.status === "Active" ? "Deactivate" : "Reactivate"}</button>` : "—"}</td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewSettings() {
+      var st = S.data.settings || { company: { bank: {} }, timezone: "Asia/Tokyo" };
+      var b = (st.company && st.company.bank) || {};
+      return `
+        <h2>Company &amp; Gunma Bank Settings</h2>
+        <div class="card">
+          <p style="color:var(--muted);">Changes to bank coordinates require Owner privileges and password confirmation. Historical issued quotes and invoices retain their frozen snapshots.</p>
+          <form id="settings-form">
+            <div class="grid-2">
+              <div><label class="lbl">Bank Name</label><input class="inp" name="bank_name" value="${esc(b.name || "")}" ${!can("settings.bank.edit") ? "disabled" : ""} /></div>
+              <div><label class="lbl">Branch</label><input class="inp" name="bank_branch" value="${esc(b.branch || "")}" ${!can("settings.bank.edit") ? "disabled" : ""} /></div>
+              <div><label class="lbl">Account Type</label><input class="inp" name="bank_type" value="${esc(b.accountType || "")}" ${!can("settings.bank.edit") ? "disabled" : ""} /></div>
+              <div><label class="lbl">Account No.</label><input class="inp" name="bank_acct" value="${esc(b.accountNo || "")}" ${!can("settings.bank.edit") ? "disabled" : ""} /></div>
+              <div><label class="lbl">SWIFT / BIC</label><input class="inp" name="bank_swift" value="${esc(b.swift || "")}" ${!can("settings.bank.edit") ? "disabled" : ""} /></div>
+              <div><label class="lbl">Beneficiary</label><input class="inp" name="bank_ben" value="${esc(b.beneficiary || "")}" ${!can("settings.bank.edit") ? "disabled" : ""} /></div>
+              <div><label class="lbl">Display Timezone</label><input class="inp" name="timezone" value="${esc(st.timezone || "Asia/Tokyo")}" ${!can("settings.bank.edit") ? "disabled" : ""} /></div>
+              ${can("settings.bank.edit") ? `<div><label class="lbl">Confirm Your Password *</label><input class="inp" name="confirm_password" type="password" required /></div>` : ""}
+            </div>
+            ${can("settings.bank.edit") ? `<div style="margin-top:14px;"><button class="btn btn--gold" type="submit">Save Settings</button></div>` : ""}
+          </form>
+        </div>
+      `;
+    }
+
+    function viewAudit() {
+      var items = (S.data.audit && S.data.audit.items) || [];
+      return `
+        <h2>Immutable Audit Trail (${items.length})</h2>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>UTC Timestamp</th><th>Actor</th><th>Category</th><th>Action</th><th>Summary</th><th>Status</th></tr></thead>
+            <tbody>
+              ${items.map(function (a) {
+                return `<tr>
+                  <td><small>${esc(a.created_at)}</small></td>
+                  <td><b>${esc(a.actor_name)}</b> <span class="pill">${esc(a.actor_role)}</span></td>
+                  <td>${esc(a.category)}</td>
+                  <td><b>${esc(a.action)}</b></td>
+                  <td>${esc(a.summary)}</td>
+                  <td><span class="pill ${a.status === "Warning" ? "pill--warn" : "pill--ok"}">${esc(a.status)}</span></td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function viewMigration() {
+      var backups = (S.data.backups && S.data.backups.items) || [];
+      return `
+        <h2>Legacy Browser Migration &amp; Backups (Owner Only)</h2>
+        <div class="card">
+          <h3>Database Backups</h3>
+          <button class="btn btn--gold" id="btn-create-backup">Create SQLite Backup Now</button>
+          <ul style="margin-top:10px;color:var(--muted);">
+            ${backups.map(function (b) { return `<li>${esc(b.filename)} (${Math.round(b.size / 1024)} KB)</li>`; }).join("") || "<li>No backups yet.</li>"}
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Import Legacy Browser LocalStorage (Dry Run &amp; Apply)</h3>
+          <p style="color:var(--muted);font-size:13px;">Reads <code>abbasi_inventory_v2</code>, <code>abbasi_inquiries</code>, and <code>abbasi_company_v2</code> from this browser or pasted JSON. Never overwrites populated stock with empty data.</p>
+          <textarea class="inp" id="mig-json" placeholder="Click 'Load from This Browser' or paste exported JSON..."></textarea>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <button class="btn" id="btn-mig-load">Load from This Browser</button>
+            <button class="btn" id="btn-mig-dry">Run Dry Run</button>
+            <button class="btn btn--gold" id="btn-mig-apply">Apply Import</button>
+          </div>
+          <pre id="mig-out" style="margin-top:10px;background:#0e142f;padding:10px;border-radius:8px;overflow:auto;font-size:12px;"></pre>
+        </div>
+      `;
+    }
+
+    function bindAuthHandlers() {
+      var sf = document.getElementById("setup-form");
+      if (sf) {
+        sf.onsubmit = async function (e) {
+          e.preventDefault();
+          var fd = new FormData(sf);
+          try {
+            await api("/api/auth/setup", { method: "POST", body: JSON.stringify(Object.fromEntries(fd.entries())) });
+            toast("Owner account created! Please sign in.");
+            S.needsSetup = false;
+            S.error = "";
+            render();
+          } catch (err) {
+            S.error = err.message;
+            render();
+          }
+        };
+      }
+      var lf = document.getElementById("login-form");
+      if (lf) {
+        lf.onsubmit = async function (e) {
+          e.preventDefault();
+          var fd = new FormData(lf);
+          try {
+            var res = await api("/api/auth/login", { method: "POST", body: JSON.stringify(Object.fromEntries(fd.entries())) });
+            S.user = res.user;
+            S.csrf = res.csrf_token;
+            S.error = "";
+            await refreshNotifications();
+            await loadRouteData();
+          } catch (err) {
+            S.error = err.message === "MFA_REQUIRED" ? "Please enter your 6-digit authenticator code." : err.message;
+            render();
+          }
+        };
+      }
+    }
+
+    function openModalHtml(html) { S.modal = html; render(); }
+    function closeModal() { S.modal = null; render(); }
+
+    function bindAppHandlers() {
+      document.querySelectorAll("[data-nav]").forEach(function (el) {
+        el.onclick = function (e) { e.preventDefault(); navigate(el.getAttribute("data-nav")); };
+      });
+      var mobBtn = document.getElementById("btn-mob-nav");
+      if (mobBtn) mobBtn.onclick = function () { S.mobileNavOpen = !S.mobileNavOpen; render(); };
+      var retryBtn = document.getElementById("btn-retry");
+      if (retryBtn) retryBtn.onclick = function () { loadRouteData(); };
+      var logoutBtn = document.getElementById("btn-logout");
+      if (logoutBtn) logoutBtn.onclick = async function () {
+        await api("/api/auth/logout", { method: "POST", body: "{}" });
+        S.user = null; S.csrf = ""; render();
+      };
+      var modalBg = document.getElementById("modal-bg");
+      if (modalBg) modalBg.onclick = function (e) { if (e.target === modalBg) closeModal(); };
+
+      // Notifications modal
+      var nBtn = document.getElementById("btn-notif");
+      if (nBtn) nBtn.onclick = function () {
+        openModalHtml(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3>Notifications (${S.unreadCount} unread)</h3>
+            <button class="btn btn--sm" id="m-notif-read">Mark All Read</button>
+          </div>
+          ${S.notifications.map(function (n) {
+            return `<div style="padding:8px 0;border-bottom:1px solid var(--border);opacity:${n.is_read ? 0.6 : 1};">
+              <b>${esc(n.title)}</b><br><small>${esc(n.body)}</small>
+            </div>`;
+          }).join("") || '<p style="color:var(--muted);">No notifications.</p>'}
+          <div style="margin-top:14px;text-align:right;"><button class="btn" id="m-close">Close</button></div>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-notif-read").onclick = async function () {
+          await api("/api/crm/notifications/read", { method: "POST", body: "{}" });
+          await refreshNotifications();
+          closeModal();
+        };
+      };
+
+      // Security modal (password change + TOTP MFA)
+      var secBtn = document.getElementById("btn-security");
+      if (secBtn) secBtn.onclick = function () {
+        openModalHtml(`
+          <h3>Account Security</h3>
+          <form id="m-pw-form" style="margin-bottom:16px;">
+            <div class="grid-2">
+              <div><label class="lbl">Current Password</label><input class="inp" name="current_password" type="password" required /></div>
+              <div><label class="lbl">New Password (min 8)</label><input class="inp" name="new_password" type="password" minlength="8" required /></div>
+            </div>
+            <button class="btn btn--gold btn--sm" style="margin-top:10px;" type="submit">Update Password</button>
+          </form>
+          <div style="border-top:1px solid var(--border);padding-top:12px;">
+            <b>Two-Factor Authentication (TOTP):</b> ${S.user.mfa_enabled ? '<span class="pill pill--ok">Enabled</span>' : '<button class="btn btn--sm" id="m-mfa-gen">Setup Authenticator MFA</button>'}
+            <div id="m-mfa-box" style="margin-top:8px;"></div>
+          </div>
+          <div style="margin-top:14px;text-align:right;"><button class="btn" id="m-close">Close</button></div>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-pw-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try {
+            await api("/api/auth/change-password", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) });
+            toast("Password updated!"); closeModal();
+          } catch (err) { alert(err.message); }
+        };
+        var mfaGen = document.getElementById("m-mfa-gen");
+        if (mfaGen) mfaGen.onclick = async function () {
+          var res = await api("/api/auth/mfa/setup", { method: "POST", body: JSON.stringify({ action: "generate" }) });
+          document.getElementById("m-mfa-box").innerHTML = `
+            <p style="font-size:12px;">Add Secret to Google Authenticator / Authy: <code>${esc(res.secret)}</code></p>
+            <div style="display:flex;gap:8px;"><input class="inp" id="m-mfa-code" placeholder="Enter 6-digit code" /><button class="btn btn--gold btn--sm" id="m-mfa-verify">Verify &amp; Enable</button></div>
+          `;
+          document.getElementById("m-mfa-verify").onclick = async function () {
+            try {
+              await api("/api/auth/mfa/setup", { method: "POST", body: JSON.stringify({ action: "enable", secret: res.secret, code: document.getElementById("m-mfa-code").value }) });
+              S.user.mfa_enabled = true; toast("MFA enabled!"); closeModal();
+            } catch (err) { alert(err.message); }
+          };
+        };
+      };
+
+      // Leads handlers
+      var bLeadSearch = document.getElementById("btn-lead-search");
+      if (bLeadSearch) bLeadSearch.onclick = function () { S.data.leadQuery = "q=" + encodeURIComponent(document.getElementById("lead-q").value); loadRouteData(); };
+      var bLeadUn = document.getElementById("btn-lead-unassigned");
+      if (bLeadUn) bLeadUn.onclick = function () { S.data.leadQuery = "unassigned=1"; loadRouteData(); };
+      document.querySelectorAll(".lead-prio, .lead-status, .lead-assign").forEach(function (sel) {
+        sel.onchange = async function () {
+          var id = sel.getAttribute("data-id");
+          var body = {};
+          if (sel.classList.contains("lead-prio")) body.priority = sel.value;
+          if (sel.classList.contains("lead-status")) body.status = sel.value;
+          if (sel.classList.contains("lead-assign")) body.assigned_staff_id = sel.value || null;
+          try { await api("/api/crm/leads/" + id, { method: "POST", body: JSON.stringify(body) }); toast("Lead updated"); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      });
+      document.querySelectorAll(".lead-convert").forEach(function (btn) {
+        btn.onclick = async function () {
+          try {
+            var res = await api("/api/crm/leads/" + btn.getAttribute("data-id") + "/convert", { method: "POST", body: "{}" });
+            toast("Converted to Deal " + res.deal_no);
+            navigate("/crm/customers/" + res.customer_id);
+          } catch (err) { alert(err.message); }
+        };
+      });
+      var bNewLead = document.getElementById("btn-new-lead");
+      if (bNewLead) bNewLead.onclick = function () {
+        openModalHtml(`
+          <h3>Add Manual Lead (Call / Walk-in / WhatsApp)</h3>
+          <form id="m-lead-form">
+            <div class="grid-2">
+              <div><label class="lbl">Source</label><select class="inp" name="source"><option>Phone Call</option><option>WhatsApp</option><option>Walk-in</option><option>Email</option><option>Social Referral</option></select></div>
+              <div><label class="lbl">Priority</label><select class="inp" name="priority"><option>Hot</option><option selected>Warm</option><option>Cold</option></select></div>
+              <div><label class="lbl">Customer Name *</label><input class="inp" name="customer_name" required /></div>
+              <div><label class="lbl">Email</label><input class="inp" name="email" type="email" /></div>
+              <div><label class="lbl">Phone / WhatsApp</label><input class="inp" name="phone" /></div>
+              <div><label class="lbl">Country</label><input class="inp" name="country" /></div>
+              <div><label class="lbl">Destination Port</label><input class="inp" name="port" /></div>
+              <div><label class="lbl">Stock ID (optional)</label><input class="inp" name="stock_id" /></div>
+            </div>
+            <div style="margin-top:10px;"><label class="lbl">Request / Notes</label><textarea class="inp" name="message"></textarea></div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" class="btn" id="m-close">Cancel</button>
+              <button type="submit" class="btn btn--gold">Save Lead</button>
+            </div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-lead-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/leads", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Lead saved"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      // Customers handlers
+      var bNewCust = document.getElementById("btn-new-cust");
+      if (bNewCust) bNewCust.onclick = function () {
+        openModalHtml(`
+          <h3>Add Customer</h3>
+          <form id="m-cust-form">
+            <div class="grid-2">
+              <div><label class="lbl">Name *</label><input class="inp" name="name" required /></div>
+              <div><label class="lbl">Company</label><input class="inp" name="company_name" /></div>
+              <div><label class="lbl">Type</label><select class="inp" name="customer_type"><option>Individual</option><option>Dealer</option><option>Importer</option><option>Company</option></select></div>
+              <div><label class="lbl">Email</label><input class="inp" name="email" type="email" /></div>
+              <div><label class="lbl">Phone</label><input class="inp" name="phone" /></div>
+              <div><label class="lbl">Country</label><input class="inp" name="country" /></div>
+              <div><label class="lbl">Default Port</label><input class="inp" name="default_port" /></div>
+              <div><label class="lbl">Language</label><input class="inp" name="language" value="English" /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-cust-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { var c = await api("/api/crm/customers", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Customer created"); closeModal(); navigate("/crm/customers/" + c.id); } catch (err) { alert(err.message); }
+        };
+      };
+
+      var bCustComm = document.getElementById("btn-cust-comm");
+      if (bCustComm) bCustComm.onclick = function () {
+        var cid = bCustComm.getAttribute("data-cid");
+        var cust = S.data.customerProfile.customer;
+        var tpls = S.data.commTemplates || [];
+        openModalHtml(`
+          <h3>Communication &amp; Message Templates</h3>
+          <form id="m-comm-form">
+            <div class="grid-2">
+              <div><label class="lbl">Template</label><select class="inp" id="m-comm-tpl"><option value="">Custom Note</option>${tpls.map(function (t, i) { return `<option value="${i}">${esc(t.name)}</option>`; }).join("")}</select></div>
+              <div><label class="lbl">Channel</label><select class="inp" name="channel" id="m-comm-ch"><option>WhatsApp</option><option>Email</option><option>Call</option><option>Note</option></select></div>
+            </div>
+            <div style="margin-top:10px;"><label class="lbl">Subject</label><input class="inp" name="subject" id="m-comm-subj" /></div>
+            <div style="margin-top:10px;"><label class="lbl">Message / Note *</label><textarea class="inp" name="body" id="m-comm-body" required></textarea></div>
+            <div style="margin-top:10px;"><label class="lbl">Status</label><select class="inp" name="status"><option value="Logged">Logged (Call / Note)</option><option value="Draft">Draft</option><option value="Opened Link">Opened Link (Not Confirmed Delivered)</option></select></div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+              <button type="button" class="btn" id="m-open-wa">Preview WhatsApp Link</button>
+              <button type="button" class="btn" id="m-close">Cancel</button>
+              <button type="submit" class="btn btn--gold">Save Log</button>
+            </div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-comm-tpl").onchange = function (e) {
+          var t = tpls[e.target.value];
+          if (!t) return;
+          document.getElementById("m-comm-ch").value = t.channel;
+          document.getElementById("m-comm-subj").value = t.subject.replace(/\{customer_name\}/g, cust.name).replace(/\{vehicle_label\}/g, "your selected vehicle");
+          document.getElementById("m-comm-body").value = t.body.replace(/\{customer_name\}/g, cust.name).replace(/\{vehicle_label\}/g, "your selected vehicle").replace(/\{destination_port\}/g, cust.default_port || "your port").replace(/\{trade_terms\}/g, "FOB");
+        };
+        document.getElementById("m-open-wa").onclick = function () {
+          var txt = document.getElementById("m-comm-body").value;
+          var ph = (cust.phone || "").replace(/[^\d]/g, "");
+          window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(txt), "_blank");
+        };
+        document.getElementById("m-comm-form").onsubmit = async function (e) {
+          e.preventDefault();
+          var payload = Object.fromEntries(new FormData(e.target).entries());
+          payload.customer_id = cid;
+          try { await api("/api/crm/communications", { method: "POST", body: JSON.stringify(payload) }); toast("Communication logged"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      // Deals handlers
+      var bKan = document.getElementById("btn-deals-kanban"); if (bKan) bKan.onclick = function () { S.dealsView = "kanban"; render(); };
+      var bLst = document.getElementById("btn-deals-list"); if (bLst) bLst.onclick = function () { S.dealsView = "list"; render(); };
+      document.querySelectorAll(".deal-stage-sel").forEach(function (sel) {
+        sel.onchange = async function () {
+          var id = sel.getAttribute("data-id"), st = sel.value, lossReason = "";
+          if (st === "Lost") {
+            lossReason = prompt("Enter loss reason:") || "";
+            if (!lossReason) { loadRouteData(); return; }
+          }
+          try { await api("/api/crm/deals/" + id + "/stage", { method: "POST", body: JSON.stringify({ stage: st, loss_reason: lossReason }) }); toast("Deal moved to " + st); loadRouteData(); } catch (err) { alert(err.message); loadRouteData(); }
+        };
+      });
+      var bNewDeal = document.getElementById("btn-new-deal") || document.getElementById("btn-cust-new-deal");
+      if (bNewDeal) bNewDeal.onclick = function () {
+        var preCid = bNewDeal.getAttribute("data-cid") || "";
+        var custs = (S.data.customers && S.data.customers.items) || [];
+        openModalHtml(`
+          <h3>New Deal</h3>
+          <form id="m-deal-form">
+            <div class="grid-2">
+              ${preCid ? `<input type="hidden" name="customer_id" value="${esc(preCid)}" />` : `<div><label class="lbl">Customer *</label><select class="inp" name="customer_id" required>${custs.map(function (c) { return `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.customer_code)})</option>`; }).join("")}</select></div>`}
+              <div><label class="lbl">Deal Title *</label><input class="inp" name="title" required placeholder="e.g. 2024 Toyota Corolla to Mombasa" /></div>
+              <div><label class="lbl">Expected Value (USD)</label><input class="inp" name="expected_value_usd" type="number" step="0.01" value="12000" /></div>
+              <div><label class="lbl">Trade Terms</label><select class="inp" name="trade_terms"><option>FOB</option><option>C&amp;F</option><option>CIF</option></select></div>
+              <div><label class="lbl">Destination Port</label><input class="inp" name="destination_port" /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Create Deal</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-deal-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/deals", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Deal created"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      // Tasks handlers
+      document.querySelectorAll("[data-tbucket]").forEach(function (b) {
+        b.onclick = function () { S.data.taskBucket = b.getAttribute("data-tbucket"); loadRouteData(); };
+      });
+      var bSched = document.getElementById("btn-run-sched");
+      if (bSched) bSched.onclick = async function () {
+        var r = await api("/api/crm/scheduler/run", { method: "POST", body: "{}" });
+        toast("Reminder check complete (" + r.notifications_created + " new alerts)");
+        await refreshNotifications(); render();
+      };
+      document.querySelectorAll(".task-done").forEach(function (b) {
+        b.onclick = async function () {
+          var notes = prompt("Completion notes (optional):") || "";
+          await api("/api/crm/tasks/" + b.getAttribute("data-id"), { method: "POST", body: JSON.stringify({ status: "Completed", completion_notes: notes }) });
+          toast("Task completed"); loadRouteData();
+        };
+      });
+      var bNewTask = document.getElementById("btn-new-task");
+      if (bNewTask) bNewTask.onclick = function () {
+        var custs = (S.data.customers && S.data.customers.items) || [];
+        var defDue = new Date(Date.now() + 3600000).toISOString().slice(0, 16);
+        openModalHtml(`
+          <h3>New Task / Follow-up</h3>
+          <form id="m-task-form">
+            <div class="grid-2">
+              <div><label class="lbl">Title *</label><input class="inp" name="title" required /></div>
+              <div><label class="lbl">Due Date/Time (UTC) *</label><input class="inp" name="due_at" value="${defDue}:00Z" required /></div>
+              <div><label class="lbl">Priority</label><select class="inp" name="priority"><option>High</option><option selected>Medium</option><option>Low</option></select></div>
+              <div><label class="lbl">Customer</label><select class="inp" name="customer_id"><option value="">— None —</option>${custs.map(function (c) { return `<option value="${esc(c.id)}">${esc(c.name)}</option>`; }).join("")}</select></div>
+            </div>
+            <div style="margin-top:10px;"><label class="lbl">Description</label><textarea class="inp" name="description"></textarea></div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Create Task</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-task-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/tasks", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Task created"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      // Inventory holds & CRUD
+      document.querySelectorAll(".inv-hold").forEach(function (b) {
+        b.onclick = function () {
+          var invId = b.getAttribute("data-id");
+          var custs = (S.data.customers && S.data.customers.items) || [];
+          openModalHtml(`
+            <h3>Hold / Reserve Unit</h3>
+            <form id="m-hold-form">
+              <div class="grid-2">
+                <div><label class="lbl">Hold Type</label><select class="inp" name="hold_type"><option>On Hold</option><option>Reserved</option></select></div>
+                <div><label class="lbl">Duration (Hours)</label><input class="inp" name="hours" type="number" min="1" max="168" value="48" /></div>
+                <div><label class="lbl">Customer</label><select class="inp" name="customer_id"><option value="">— Select —</option>${custs.map(function (c) { return `<option value="${esc(c.id)}">${esc(c.name)}</option>`; }).join("")}</select></div>
+                <div><label class="lbl">Notes</label><input class="inp" name="notes" /></div>
+              </div>
+              <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Confirm Hold</button></div>
+            </form>
+          `);
+          document.getElementById("m-close").onclick = closeModal;
+          document.getElementById("m-hold-form").onsubmit = async function (e) {
+            e.preventDefault();
+            try { await api("/api/crm/inventory/" + invId + "/hold", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Hold placed"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+          };
+        };
+      });
+      document.querySelectorAll(".inv-release").forEach(function (b) {
+        b.onclick = async function () {
+          try { await api("/api/crm/holds/" + b.getAttribute("data-hid") + "/release", { method: "POST", body: JSON.stringify({ reason: "Released by staff" }) }); toast("Hold released"); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      });
+      function openInvForm(item) {
+        item = item || {};
+        var imgs = Array.isArray(item.images) && item.images.length ? item.images : (item.image ? [item.image] : ["hero.jpg"]);
+        openModalHtml(`
+          <h3>${item.id ? "Edit Vehicle " + esc(item.stock_id) : "Add New Vehicle"}</h3>
+          <form id="m-inv-form">
+            <input type="hidden" name="id" value="${esc(item.id || "")}" />
+            <div class="grid-3">
+              <div><label class="lbl">Stock ID *</label><input class="inp" name="stock_id" value="${esc(item.stock_id || "")}" required /></div>
+              <div><label class="lbl">Category</label><select class="inp" name="category">${["cars","trucks","machinery"].map(function (c) { return `<option ${item.category === c ? "selected" : ""}>${c}</option>`; }).join("")}</select></div>
+              <div><label class="lbl">Year *</label><input class="inp" name="year" type="number" value="${esc(item.year || 2024)}" required /></div>
+              <div><label class="lbl">Make *</label><input class="inp" name="make" value="${esc(item.make || "")}" required /></div>
+              <div><label class="lbl">Model *</label><input class="inp" name="model" value="${esc(item.model || "")}" required /></div>
+              <div><label class="lbl">Chassis / Serial No</label><input class="inp" name="chassis_no" value="${esc(item.chassis_no || "")}" /></div>
+              <div><label class="lbl">Mileage / Hours</label><input class="inp" name="mileage" value="${esc(item.mileage || "")}" /></div>
+              <div><label class="lbl">Engine</label><input class="inp" name="engine" value="${esc(item.engine || "")}" /></div>
+              <div><label class="lbl">Origin</label><input class="inp" name="origin" value="${esc(item.origin || "Japan")}" /></div>
+              <div><label class="lbl">Sale Price (USD)</label><input class="inp" name="sale_price_usd" type="number" step="0.01" value="${esc(item.sale_price_usd || "0.00")}" /></div>
+              ${can("inventory.cost.view") ? `<div><label class="lbl">Purchase Cost (JPY)</label><input class="inp" name="purchase_cost_jpy" type="number" value="${esc(item.purchase_cost_jpy || "0")}" /></div>` : ""}
+              <div><label class="lbl">Yard Location</label><input class="inp" name="yard_location" value="${esc(item.yard_location || "Gunma HQ Yard")}" /></div>
+            </div>
+            <div style="margin-top:10px;">
+              <label class="lbl">Photos (comma-separated filenames/URLs or upload multiple)</label>
+              <div style="display:flex;gap:8px;">
+                <input class="inp" id="m-inv-imgs" value="${esc(imgs.join(", "))}" />
+                <input type="file" id="m-inv-file" accept="image/*" multiple style="display:none;" />
+                <button type="button" class="btn" id="m-inv-up">Upload Photos</button>
+              </div>
+            </div>
+            <div style="margin-top:10px;"><label class="lbl">Description</label><textarea class="inp" name="description">${esc(item.description || "")}</textarea></div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save Vehicle</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-inv-up").onclick = function () { document.getElementById("m-inv-file").click(); };
+        document.getElementById("m-inv-file").onchange = async function (e) {
+          var files = Array.from(e.target.files || []);
+          var curList = document.getElementById("m-inv-imgs").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+          for (var f of files) {
+            var b64 = await new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsDataURL(f); });
+            var resp = await api("/api/upload", { method: "POST", body: JSON.stringify({ filename: "v-" + Date.now() + "-" + f.name, data: b64 }) });
+            curList.push(resp.filename);
+          }
+          document.getElementById("m-inv-imgs").value = curList.join(", ");
+          toast(files.length + " photo(s) uploaded");
+        };
+        document.getElementById("m-inv-form").onsubmit = async function (e) {
+          e.preventDefault();
+          var p = Object.fromEntries(new FormData(e.target).entries());
+          p.images = document.getElementById("m-inv-imgs").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+          p.image = p.images[0] || "hero.jpg";
+          try { await api("/api/crm/inventory", { method: "POST", body: JSON.stringify(p) }); toast("Inventory saved & synced"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      }
+      var bNewInv = document.getElementById("btn-new-inv"); if (bNewInv) bNewInv.onclick = function () { openInvForm(null); };
+      document.querySelectorAll(".inv-edit").forEach(function (b) {
+        b.onclick = function () {
+          var it = (S.data.inventory.items || []).find(function (x) { return x.id === b.getAttribute("data-id"); });
+          openInvForm(it);
+        };
+      });
+
+      // Sourcing
+      var bNewSrc = document.getElementById("btn-new-src");
+      if (bNewSrc) bNewSrc.onclick = function () {
+        var custs = (S.data.customers && S.data.customers.items) || [];
+        openModalHtml(`
+          <h3>New Sourcing Request</h3>
+          <form id="m-src-form">
+            <div class="grid-2">
+              <div><label class="lbl">Customer</label><select class="inp" name="customer_id"><option value="">— Select —</option>${custs.map(function (c) { return `<option value="${esc(c.id)}">${esc(c.name)}</option>`; }).join("")}</select></div>
+              <div><label class="lbl">Make *</label><input class="inp" name="make" required /></div>
+              <div><label class="lbl">Model *</label><input class="inp" name="model" required /></div>
+              <div><label class="lbl">Max Budget (USD)</label><input class="inp" name="max_budget_usd" type="number" step="0.01" /></div>
+              <div><label class="lbl">Destination Port</label><input class="inp" name="destination_port" /></div>
+              <div><label class="lbl">Quantity</label><input class="inp" name="quantity" type="number" min="1" value="1" /></div>
+            </div>
+            <div style="margin-top:10px;"><label class="lbl">Specs &amp; Auction Ref</label><textarea class="inp" name="specs"></textarea></div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save Request</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-src-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/sourcing", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Sourcing request saved"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      // Quotes & Freight
+      var bNewRate = document.getElementById("btn-new-rate");
+      if (bNewRate) bNewRate.onclick = function () {
+        openModalHtml(`
+          <h3>Add / Update Freight Rate</h3>
+          <form id="m-rate-form">
+            <div class="grid-2">
+              <div><label class="lbl">Origin Port</label><input class="inp" name="origin_port" value="Yokohama, Japan" required /></div>
+              <div><label class="lbl">Destination Port *</label><input class="inp" name="destination_port" placeholder="e.g. Mombasa, Kenya" required /></div>
+              <div><label class="lbl">Method</label><select class="inp" name="shipping_method"><option>RORO</option><option>Container</option></select></div>
+              <div><label class="lbl">Category</label><select class="inp" name="vehicle_category"><option>cars</option><option>trucks</option><option>machinery</option></select></div>
+              <div><label class="lbl">Rate (USD) *</label><input class="inp" name="rate_usd" type="number" step="0.01" required /></div>
+              <div><label class="lbl">Valid Until</label><input class="inp" name="valid_until" type="date" required /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save Rate</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-rate-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/freight-rates", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Freight rate saved"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      function openQuoteBuilder(parentQuote) {
+        var custs = (S.data.customers && S.data.customers.items) || [];
+        var deals = (S.data.deals && S.data.deals.items) || [];
+        var invs = (S.data.inventory && S.data.inventory.items) || [];
+        openModalHtml(`
+          <h3>${parentQuote ? "Revise Quotation " + esc(parentQuote.quote_no) : "Create New Quotation"}</h3>
+          <form id="m-quote-form">
+            <div class="grid-3">
+              <div><label class="lbl">Customer *</label><select class="inp" name="customer_id" required>${custs.map(function (c) { return `<option value="${esc(c.id)}" ${parentQuote && parentQuote.customer_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`; }).join("")}</select></div>
+              <div><label class="lbl">Deal (optional)</label><select class="inp" name="deal_id"><option value="">— None —</option>${deals.map(function (d) { return `<option value="${esc(d.id)}" ${parentQuote && parentQuote.deal_id === d.id ? "selected" : ""}>${esc(d.deal_no)} · ${esc(d.title)}</option>`; }).join("")}</select></div>
+              <div><label class="lbl">Trade Terms</label><select class="inp" name="trade_terms"><option>FOB</option><option>C&amp;F</option><option>CIF</option></select></div>
+              <div><label class="lbl">Loading Port</label><input class="inp" name="loading_port" value="${esc(parentQuote ? parentQuote.loading_port : "Yokohama, Japan")}" /></div>
+              <div><label class="lbl">Destination Port</label><input class="inp" name="destination_port" value="${esc(parentQuote ? parentQuote.destination_port : "")}" placeholder="e.g. Mombasa, Kenya" /></div>
+              <div><label class="lbl">Method</label><select class="inp" name="shipping_method"><option>RORO</option><option>Container</option></select></div>
+              <div><label class="lbl">FX Rate (JPY/USD)</label><input class="inp" name="fx_rate_jpy_per_usd" value="150.00" /></div>
+              <div><label class="lbl">Status</label><select class="inp" name="status"><option value="Sent">Sent / Issued</option><option value="Draft">Draft</option></select></div>
+            </div>
+            <div style="margin-top:12px;">
+              <label class="lbl">Quote Line Items (Vehicle, Inland Transport, Inspection, Export Docs, Freight, Insurance, Discount)</label>
+              <div id="q-lines-box">
+                <div class="grid-3" style="margin-bottom:6px;">
+                  <select class="inp ql-type"><option>Vehicle</option><option>Inland Transport</option><option>Inspection</option><option>Export Docs</option><option>Freight</option><option>Insurance</option><option>Other</option><option>Discount</option></select>
+                  <input class="inp ql-desc" placeholder="Description (e.g. 2024 Toyota RAV4)" required />
+                  <input class="inp ql-price" type="number" step="0.01" placeholder="USD Amount" required />
+                </div>
+              </div>
+              <button type="button" class="btn btn--sm" id="q-add-line">+ Add Charge Line</button>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save Quotation</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("q-add-line").onclick = function () {
+          var row = document.createElement("div");
+          row.className = "grid-3"; row.style.marginBottom = "6px";
+          row.innerHTML = `<select class="inp ql-type"><option>Vehicle</option><option>Inland Transport</option><option>Inspection</option><option>Export Docs</option><option>Freight</option><option>Insurance</option><option>Other</option><option>Discount</option></select><input class="inp ql-desc" placeholder="Description" required /><input class="inp ql-price" type="number" step="0.01" placeholder="USD Amount" required />`;
+          document.getElementById("q-lines-box").appendChild(row);
+        };
+        document.getElementById("m-quote-form").onsubmit = async function (e) {
+          e.preventDefault();
+          var p = Object.fromEntries(new FormData(e.target).entries());
+          if (parentQuote) p.parent_quote_id = parentQuote.id;
+          p.lines = [];
+          document.querySelectorAll("#q-lines-box > div").forEach(function (r) {
+            p.lines.push({
+              line_type: r.querySelector(".ql-type").value,
+              description: r.querySelector(".ql-desc").value,
+              quantity: 1,
+              unit_price_usd: r.querySelector(".ql-price").value
+            });
+          });
+          try { await api("/api/crm/quotes", { method: "POST", body: JSON.stringify(p) }); toast("Quotation saved"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      }
+      var bNewQuote = document.getElementById("btn-new-quote"); if (bNewQuote) bNewQuote.onclick = function () { openQuoteBuilder(null); };
+      document.querySelectorAll(".q-revise").forEach(function (b) {
+        b.onclick = function () {
+          var pq = (S.data.quotes.items || []).find(function (x) { return x.id === b.getAttribute("data-id"); });
+          openQuoteBuilder(pq);
+        };
+      });
+      document.querySelectorAll(".q-convert").forEach(function (b) {
+        b.onclick = async function () {
+          try { var res = await api("/api/crm/quotes/" + b.getAttribute("data-id") + "/convert", { method: "POST", body: "{}" }); toast("Created Order " + res.order_no + " & PI " + res.invoice_no); navigate("/crm/orders"); } catch (err) { alert(err.message); }
+        };
+      });
+
+      // Orders -> Commercial Invoice
+      document.querySelectorAll(".ord-ci").forEach(function (b) {
+        b.onclick = async function () {
+          try { var res = await api("/api/crm/orders/" + b.getAttribute("data-id") + "/commercial-invoice", { method: "POST", body: "{}" }); toast("Issued " + res.invoice_no); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      });
+
+      // Finance handlers
+      var bNewPay = document.getElementById("btn-new-pay");
+      if (bNewPay) bNewPay.onclick = function () {
+        var invs = (S.data.invoices && S.data.invoices.items) || [];
+        openModalHtml(`
+          <h3>Record Payment Proof (Requires Finance Verification)</h3>
+          <form id="m-pay-form">
+            <div class="grid-2">
+              <div><label class="lbl">Invoice *</label><select class="inp" name="invoice_id" required>${invs.map(function (i) { return `<option value="${esc(i.id)}">${esc(i.invoice_no)} (${esc(i.customer_name)} · USD ${esc(i.total_usd)})</option>`; }).join("")}</select></div>
+              <div><label class="lbl">Amount USD *</label><input class="inp" name="amount_usd" type="number" step="0.01" required /></div>
+              <div><label class="lbl">TT / Wire Reference *</label><input class="inp" name="payment_ref" required /></div>
+              <div><label class="lbl">Received Date</label><input class="inp" name="received_date" type="date" value="${new Date().toISOString().slice(0,10)}" /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save Payment Proof</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-pay-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/payments", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Payment proof recorded"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+      document.querySelectorAll(".pay-verify").forEach(function (b) {
+        b.onclick = async function () {
+          try { await api("/api/crm/payments/" + b.getAttribute("data-id") + "/verify", { method: "POST", body: "{}" }); toast("Payment verified!"); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      });
+      document.querySelectorAll(".pay-reverse").forEach(function (b) {
+        b.onclick = async function () {
+          var reason = prompt("Reason for payment reversal:") || "";
+          if (!reason) return;
+          try { await api("/api/crm/payments/" + b.getAttribute("data-id") + "/reverse", { method: "POST", body: JSON.stringify({ reason: reason }) }); toast("Payment reversed & order flagged for review"); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      });
+      var bNewExp = document.getElementById("btn-new-exp");
+      if (bNewExp) bNewExp.onclick = function () {
+        openModalHtml(`
+          <h3>Record Deal / Unit Expense</h3>
+          <form id="m-exp-form">
+            <div class="grid-2">
+              <div><label class="lbl">Category</label><select class="inp" name="category"><option>Purchase</option><option>Inland Transport</option><option>Inspection</option><option>Freight</option><option>Insurance</option><option>Export Docs</option><option>Other</option></select></div>
+              <div><label class="lbl">Description *</label><input class="inp" name="description" required /></div>
+              <div><label class="lbl">Amount *</label><input class="inp" name="amount_original" type="number" step="0.01" required /></div>
+              <div><label class="lbl">Currency</label><select class="inp" name="currency_original"><option>JPY</option><option>USD</option></select></div>
+              <div><label class="lbl">FX Rate (JPY per USD)</label><input class="inp" name="fx_rate" value="150.00" /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save Expense</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-exp-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/expenses", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Expense recorded"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      // Shipments
+      var bNewShip = document.getElementById("btn-new-ship");
+      if (bNewShip) bNewShip.onclick = function () {
+        var ords = (S.data.orders && S.data.orders.items) || [];
+        openModalHtml(`
+          <h3>Create Shipment (Requires 100% Verified Payment)</h3>
+          <form id="m-ship-form">
+            <div class="grid-2">
+              <div><label class="lbl">Order *</label><select class="inp" name="order_id" required>${ords.map(function (o) { return `<option value="${esc(o.id)}">${esc(o.order_no)} (${esc(o.customer_name)} · ${esc(o.status)})</option>`; }).join("")}</select></div>
+              <div><label class="lbl">Vessel Name</label><input class="inp" name="vessel_name" /></div>
+              <div><label class="lbl">Carrier</label><input class="inp" name="carrier" /></div>
+              <div><label class="lbl">Booking Ref</label><input class="inp" name="booking_ref" /></div>
+              <div><label class="lbl">ETD</label><input class="inp" name="etd" type="date" /></div>
+              <div><label class="lbl">ETA</label><input class="inp" name="eta" type="date" /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Create Shipment</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-ship-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/shipments", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Shipment created"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+      document.querySelectorAll(".ship-edit").forEach(function (b) {
+        b.onclick = function () {
+          var s = (S.data.shipments.items || []).find(function (x) { return x.id === b.getAttribute("data-id"); });
+          openModalHtml(`
+            <h3>Update Shipment ${esc(s.shipment_ref)}</h3>
+            <form id="m-ship-upd">
+              <div class="grid-2">
+                <div><label class="lbl">Status</label><select class="inp" name="status">${["Inspection","Transport to Port","Booking","Loading","Departure","In Transit","Arrival","Delivered"].map(function (st) { return `<option ${s.status === st ? "selected" : ""}>${st}</option>`; }).join("")}</select></div>
+                <div><label class="lbl">Vessel</label><input class="inp" name="vessel_name" value="${esc(s.vessel_name || "")}" /></div>
+                <div><label class="lbl">B/L Number</label><input class="inp" name="bl_no" value="${esc(s.bl_no || "")}" /></div>
+                <div><label class="lbl">DHL Tracking</label><input class="inp" name="dhl_tracking" value="${esc(s.dhl_tracking || "")}" /></div>
+              </div>
+              <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Update</button></div>
+            </form>
+          `);
+          document.getElementById("m-close").onclick = closeModal;
+          document.getElementById("m-ship-upd").onsubmit = async function (e) {
+            e.preventDefault();
+            try { await api("/api/crm/shipments/" + s.id, { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Shipment updated"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+          };
+        };
+      });
+      document.querySelectorAll(".ship-bl").forEach(function (b) {
+        b.onclick = async function () {
+          var dhl = prompt("Enter DHL Courier Tracking Number (optional):") || "";
+          try { await api("/api/crm/shipments/" + b.getAttribute("data-id") + "/release-bl", { method: "POST", body: JSON.stringify({ dhl_tracking: dhl }) }); toast("Original B/L released"); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      });
+
+      // Private documents
+      var bNewDoc = document.getElementById("btn-new-doc");
+      if (bNewDoc) bNewDoc.onclick = function () {
+        openModalHtml(`
+          <h3>Upload Private Export Document</h3>
+          <form id="m-doc-form">
+            <div class="grid-2">
+              <div><label class="lbl">Document Type</label><select class="inp" name="doc_type"><option>Auction Sheet</option><option>Inspection Report</option><option>Proforma Invoice</option><option>Commercial Invoice</option><option>Payment Proof</option><option>Export Certificate</option><option>Original B/L</option><option>Courier Receipt</option><option>Other</option></select></div>
+              <div><label class="lbl">Title *</label><input class="inp" name="title" required /></div>
+            </div>
+            <div style="margin-top:10px;"><label class="lbl">Select File (PDF, JPG, PNG, CSV, DOCX, XLSX · Max 10MB)</label><input class="inp" type="file" id="m-doc-file" required /></div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Upload</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-doc-form").onsubmit = async function (e) {
+          e.preventDefault();
+          var f = document.getElementById("m-doc-file").files[0];
+          if (!f) return;
+          var b64 = await new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsDataURL(f); });
+          var p = Object.fromEntries(new FormData(e.target).entries());
+          p.file_name = f.name; p.mime_type = f.type; p.data = b64;
+          try { await api("/api/crm/documents", { method: "POST", body: JSON.stringify(p) }); toast("Document uploaded privately"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+
+      // Staff management
+      var bNewStaff = document.getElementById("btn-new-staff");
+      if (bNewStaff) bNewStaff.onclick = function () {
+        openModalHtml(`
+          <h3>Add Staff Account</h3>
+          <form id="m-staff-form">
+            <div class="grid-2">
+              <div><label class="lbl">Full Name *</label><input class="inp" name="name" required /></div>
+              <div><label class="lbl">Email *</label><input class="inp" name="email" type="email" required /></div>
+              <div><label class="lbl">Role *</label><select class="inp" name="role"><option value="sales">Sales</option><option value="manager">Manager</option><option value="finance">Finance</option><option value="logistics">Logistics</option><option value="owner">Owner</option></select></div>
+              <div><label class="lbl">Department</label><input class="inp" name="department" /></div>
+              <div><label class="lbl">Initial Password (min 8) *</label><input class="inp" name="password" type="password" minlength="8" required /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Create Staff</button></div>
+          </form>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.getElementById("m-staff-form").onsubmit = async function (e) {
+          e.preventDefault();
+          try { await api("/api/crm/staff", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); toast("Staff account created"); closeModal(); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      };
+      document.querySelectorAll(".staff-toggle").forEach(function (b) {
+        b.onclick = async function () {
+          try {
+            await api("/api/crm/staff", { method: "POST", body: JSON.stringify({ id: b.getAttribute("data-id"), name: b.getAttribute("data-name"), email: b.getAttribute("data-email"), role: b.getAttribute("data-role"), department: b.getAttribute("data-dept"), status: b.getAttribute("data-status") }) });
+            toast("Staff status updated"); loadRouteData();
+          } catch (err) { alert(err.message); }
+        };
+      });
+
+      // Settings
+      var sf = document.getElementById("settings-form");
+      if (sf) sf.onsubmit = async function (e) {
+        e.preventDefault();
+        var fd = Object.fromEntries(new FormData(sf).entries());
+        var cur = S.data.settings.company || {};
+        cur.bank = Object.assign({}, cur.bank || {}, {
+          name: fd.bank_name, branch: fd.bank_branch, accountType: fd.bank_type,
+          accountNo: fd.bank_acct, swift: fd.bank_swift, beneficiary: fd.bank_ben
+        });
+        try {
+          await api("/api/crm/settings", { method: "POST", body: JSON.stringify({ company: cur, timezone: fd.timezone, confirm_password: fd.confirm_password }) });
+          toast("Settings saved & synced"); loadRouteData();
+        } catch (err) { alert(err.message); }
+      };
+
+      // Migration & backups
+      var bBkp = document.getElementById("btn-create-backup");
+      if (bBkp) bBkp.onclick = async function () {
+        var r = await api("/api/crm/backups", { method: "POST", body: "{}" });
+        toast("Backup created: " + r.filename); loadRouteData();
+      };
+      var bMigLoad = document.getElementById("btn-mig-load");
+      if (bMigLoad) bMigLoad.onclick = function () {
+        var obj = {
+          abbasi_inventory_v2: JSON.parse(localStorage.getItem("abbasi_inventory_v2") || "[]"),
+          abbasi_inquiries: JSON.parse(localStorage.getItem("abbasi_inquiries") || "[]"),
+          abbasi_company_v2: JSON.parse(localStorage.getItem("abbasi_company_v2") || "null")
+        };
+        document.getElementById("mig-json").value = JSON.stringify(obj, null, 2);
+      };
+      var bMigDry = document.getElementById("btn-mig-dry");
+      if (bMigDry) bMigDry.onclick = async function () {
+        var payload = JSON.parse(document.getElementById("mig-json").value || "{}");
+        payload.apply = false;
+        var res = await api("/api/crm/migration/legacy", { method: "POST", body: JSON.stringify(payload) });
+        document.getElementById("mig-out").textContent = JSON.stringify(res, null, 2);
+      };
+      var bMigApp = document.getElementById("btn-mig-apply");
+      if (bMigApp) bMigApp.onclick = async function () {
+        var payload = JSON.parse(document.getElementById("mig-json").value || "{}");
+        payload.apply = true;
+        var res = await api("/api/crm/migration/legacy", { method: "POST", body: JSON.stringify(payload) });
+        document.getElementById("mig-out").textContent = JSON.stringify(res, null, 2);
+        toast("Legacy import applied!");
+      };
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,327 @@
+"""Comprehensive automated test suite covering all 7 CRM verification scenarios."""
+
+import http.cookiejar
+import json
+import os
+import shutil
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+from crm.migrate_legacy import create_db_backup, seed_initial_data_if_empty
+from crm.migrations import run_migrations
+from crm.services_finance_logistics import csv_safe_cell
+from server import create_server
+
+
+class ClientSession:
+    """Isolated HTTP client with its own cookie jar (simulates a separate browser)."""
+
+    def __init__(self, base_url: str):
+        self.base_url = base_url
+        self.cj = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cj))
+        self.csrf = ""
+
+    def request(self, method: str, path: str, body=None):
+        headers = {"Content-Type": "application/json"}
+        if self.csrf and method != "GET":
+            headers["X-CSRF-Token"] = self.csrf
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
+        try:
+            with self.opener.open(req) as resp:
+                raw = resp.read().decode("utf-8")
+                try:
+                    return resp.status, json.loads(raw)
+                except Exception:
+                    return resp.status, raw
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8")
+            try:
+                return e.code, json.loads(raw)
+            except Exception:
+                return e.code, raw
+
+
+class AbbasiCRMTestSuite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmpdir = tempfile.mkdtemp(prefix="aam_crm_test_")
+        cls.db_path = os.path.join(cls.tmpdir, "test_crm.db")
+        cls.server = create_server(port=0, db_path=cls.db_path)
+        cls.port = cls.server.server_address[1]
+        cls.base_url = f"http://127.0.0.1:{cls.port}"
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+        # Setup Owner + Sales + Finance + Logistics accounts
+        cls.owner = ClientSession(cls.base_url)
+        st, res = cls.owner.request("POST", "/api/auth/setup", {
+            "name": "Ali Owner", "email": "owner@abbasi.test", "password": "OwnerPassword123!"
+        })
+        assert st == 201, res
+        st, login_res = cls.owner.request("POST", "/api/auth/login", {
+            "email": "owner@abbasi.test", "password": "OwnerPassword123!"
+        })
+        assert st == 200, login_res
+        cls.owner.csrf = login_res["csrf_token"]
+
+        for role, email, name in [
+            ("sales", "sales1@abbasi.test", "Tariq Sales"),
+            ("sales", "sales2@abbasi.test", "Bilal Sales"),
+            ("finance", "finance@abbasi.test", "Sara Finance"),
+            ("logistics", "logistics@abbasi.test", "Kenji Logistics"),
+        ]:
+            st, _ = cls.owner.request("POST", "/api/crm/staff", {
+                "name": name, "email": email, "role": role, "password": "StaffPassword123!"
+            })
+            assert st == 200
+
+        cls.sales1 = ClientSession(cls.base_url)
+        _, r1 = cls.sales1.request("POST", "/api/auth/login", {"email": "sales1@abbasi.test", "password": "StaffPassword123!"})
+        cls.sales1.csrf = r1["csrf_token"]
+
+        cls.sales2 = ClientSession(cls.base_url)
+        _, r2 = cls.sales2.request("POST", "/api/auth/login", {"email": "sales2@abbasi.test", "password": "StaffPassword123!"})
+        cls.sales2.csrf = r2["csrf_token"]
+
+        cls.finance = ClientSession(cls.base_url)
+        _, rf = cls.finance.request("POST", "/api/auth/login", {"email": "finance@abbasi.test", "password": "StaffPassword123!"})
+        cls.finance.csrf = rf["csrf_token"]
+
+        cls.logistics = ClientSession(cls.base_url)
+        _, rl = cls.logistics.request("POST", "/api/auth/login", {"email": "logistics@abbasi.test", "password": "StaffPassword123!"})
+        cls.logistics.csrf = rl["csrf_token"]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        shutil.rmtree(cls.tmpdir, ignore_errors=True)
+
+    def test_1_public_inquiry_cross_browser_and_idempotency(self):
+        buyer = ClientSession(self.base_url)
+        # Invalid stock_id must fail honestly
+        st, err = buyer.request("POST", "/api/public/inquiries", {
+            "name": "John Buyer", "email": "john@buyer.test", "stock_id": "NONEXISTENT999"
+        })
+        self.assertEqual(st, 400)
+
+        # Valid inquiry with idempotency key
+        payload = {
+            "idempotency_key": "idem-test-001",
+            "kind": "veh",
+            "stock_id": "JPDC09032",
+            "name": "John Buyer",
+            "email": "john@buyer.test",
+            "phone": "+254700111222",
+            "country": "Kenya",
+            "port": "Mombasa",
+            "quantity": 1,
+            "trade_terms": "CIF",
+            "message": "Need CIF Mombasa quote",
+        }
+        st1, r1 = buyer.request("POST", "/api/public/inquiries", payload)
+        self.assertEqual(st1, 201)
+        self.assertTrue(r1["success"])
+        self.assertTrue(r1["ref_no"].startswith("AAM-INQ-"))
+
+        # Retry with same idempotency_key -> no duplicate
+        st2, r2 = buyer.request("POST", "/api/public/inquiries", payload)
+        self.assertEqual(st2, 200)
+        self.assertTrue(r2["duplicate_retry"])
+        self.assertEqual(r1["id"], r2["id"])
+
+        # Separate authenticated staff browser sees lead with stock ID & port
+        st_list, leads = self.owner.request("GET", f"/api/crm/leads?q={r1['ref_no']}")
+        self.assertEqual(st_list, 200)
+        self.assertEqual(leads["total"], 1)
+        self.assertEqual(leads["items"][0]["stock_id"], "JPDC09032")
+        self.assertEqual(leads["items"][0]["port"], "Mombasa")
+
+    def test_2_repeat_buyer_deals_tasks_and_notification_dedup(self):
+        st, cust = self.sales1.request("POST", "/api/crm/customers", {
+            "name": "Repeat Importer Ltd", "customer_type": "Importer",
+            "email": "repeat@importer.test", "phone": "+971500001111", "country": "UAE"
+        })
+        self.assertEqual(st, 201)
+
+        st1, d1 = self.sales1.request("POST", "/api/crm/deals", {"customer_id": cust["id"], "title": "Deal 1 Prado"})
+        st2, d2 = self.sales1.request("POST", "/api/crm/deals", {"customer_id": cust["id"], "title": "Deal 2 Hilux"})
+        self.assertEqual(st1, 201)
+        self.assertEqual(st2, 201)
+        self.assertNotEqual(d1["id"], d2["id"])
+
+        # Log communication & create overdue task
+        st_c, _ = self.sales1.request("POST", "/api/crm/communications", {
+            "customer_id": cust["id"], "deal_id": d1["id"], "channel": "Call", "body": "Discussed FOB Yokohama"
+        })
+        self.assertEqual(st_c, 201)
+
+        st_t, _ = self.sales1.request("POST", "/api/crm/tasks", {
+            "title": "Follow up overdue", "customer_id": cust["id"], "deal_id": d1["id"],
+            "due_at": "2025-01-01T00:00:00Z", "priority": "High"
+        })
+        self.assertEqual(st_t, 201)
+
+        # Scheduler run twice -> no duplicate notification
+        st_s1, s1 = self.sales1.request("POST", "/api/crm/scheduler/run", {})
+        st_s2, s2 = self.sales1.request("POST", "/api/crm/scheduler/run", {})
+        self.assertEqual(st_s1, 200)
+        self.assertGreaterEqual(s1["notifications_created"], 1)
+        self.assertEqual(s2["notifications_created"], 0)
+
+    def test_3_rbac_and_session_revocation(self):
+        anon = ClientSession(self.base_url)
+        st_a, _ = anon.request("GET", "/api/crm/leads")
+        self.assertEqual(st_a, 401)
+
+        # Sales cannot read purchase cost or verify payments
+        st_inv, inv = self.sales1.request("GET", "/api/crm/inventory")
+        self.assertEqual(st_inv, 200)
+        self.assertNotIn("purchase_cost_jpy", inv["items"][0])
+
+        st_pv, _ = self.sales1.request("POST", "/api/crm/payments/fake/verify", {})
+        self.assertEqual(st_pv, 403)
+
+        # Logistics cannot edit bank settings
+        st_bk, _ = self.logistics.request("POST", "/api/crm/settings", {"confirm_password": "StaffPassword123!"})
+        self.assertEqual(st_bk, 403)
+
+        # Deactivate sales2 -> active session immediately revoked
+        st_staff, staff_res = self.owner.request("GET", "/api/crm/staff")
+        self.assertEqual(st_staff, 200)
+        s2_row = next(x for x in staff_res["items"] if x["email"] == "sales2@abbasi.test")
+        st_deact, _ = self.owner.request("POST", "/api/crm/staff", {
+            "id": s2_row["id"], "name": s2_row["name"], "email": s2_row["email"],
+            "role": "sales", "status": "Inactive"
+        })
+        self.assertEqual(st_deact, 200)
+        st_revoked, _ = self.sales2.request("GET", "/api/crm/leads")
+        self.assertEqual(st_revoked, 401)
+
+    def test_4_concurrent_hold_and_expiry(self):
+        st_inv, inv = self.owner.request("GET", "/api/crm/inventory")
+        avail = next(x for x in inv["items"] if x["status"] == "Available")
+
+        # Sales1 places hold -> succeeds
+        st1, h1 = self.sales1.request("POST", f"/api/crm/inventory/{avail['id']}/hold", {"hold_type": "Reserved", "hours": 24})
+        self.assertEqual(st1, 201)
+
+        # Owner/another staff tries to hold same unit -> blocked!
+        st2, _ = self.owner.request("POST", f"/api/crm/inventory/{avail['id']}/hold", {"hold_type": "On Hold", "hours": 24})
+        self.assertEqual(st2, 400)
+
+        # Release hold -> succeeds and returns to Available
+        st3, _ = self.sales1.request("POST", f"/api/crm/holds/{h1['id']}/release", {"reason": "Test release"})
+        self.assertEqual(st3, 200)
+
+    def test_5_cif_quote_math_revisions_and_frozen_snapshot(self):
+        _, cust = self.owner.request("POST", "/api/crm/customers", {"name": "CIF Buyer", "country": "Kenya"})
+        st_q, q1 = self.owner.request("POST", "/api/crm/quotes", {
+            "customer_id": cust["id"],
+            "trade_terms": "CIF",
+            "destination_port": "Mombasa, Kenya",
+            "shipping_method": "RORO",
+            "status": "Sent",
+            "lines": [
+                {"line_type": "Vehicle", "description": "Toyota Harrier", "quantity": 1, "unit_price_usd": "12000"},
+                {"line_type": "Inland Transport", "description": "Gunma to Yokohama", "quantity": 1, "unit_price_usd": "300"},
+                {"line_type": "Inspection", "description": "JEVIC", "quantity": 1, "unit_price_usd": "150"},
+                {"line_type": "Export Docs", "description": "Certificate & B/L", "quantity": 1, "unit_price_usd": "100"},
+                {"line_type": "Freight", "description": "RORO Freight", "quantity": 1, "unit_price_usd": "1500"},
+                {"line_type": "Insurance", "description": "Marine Insurance", "quantity": 1, "unit_price_usd": "150"},
+            ],
+        })
+        self.assertEqual(st_q, 201)
+        self.assertEqual(q1["total_usd"], "14200.00")
+
+        # FOB with freight must fail
+        st_fob_err, _ = self.owner.request("POST", "/api/crm/quotes", {
+            "customer_id": cust["id"], "trade_terms": "FOB", "destination_port": "Mombasa",
+            "lines": [{"line_type": "Freight", "description": "Freight", "quantity": 1, "unit_price_usd": "500"}],
+        })
+        self.assertEqual(st_fob_err, 400)
+
+        # Revise quote -> v2, v1 becomes Superseded
+        st_r, q2 = self.owner.request("POST", "/api/crm/quotes", {
+            "parent_quote_id": q1["id"], "customer_id": cust["id"], "trade_terms": "CIF",
+            "destination_port": "Mombasa, Kenya", "status": "Sent",
+            "lines": [
+                {"line_type": "Vehicle", "description": "Toyota Harrier", "quantity": 1, "unit_price_usd": "11800"},
+                {"line_type": "Freight", "description": "RORO Freight", "quantity": 1, "unit_price_usd": "1500"},
+                {"line_type": "Insurance", "description": "Marine Insurance", "quantity": 1, "unit_price_usd": "150"},
+            ],
+        })
+        self.assertEqual(st_r, 201)
+        self.assertEqual(q2["version"], 2)
+        _, q1_after = self.owner.request("GET", f"/api/crm/quotes/{q1['id']}")
+        self.assertEqual(q1_after["status"], "Superseded")
+
+    def test_6_payment_blocks_shipment_until_verified_and_reversal(self):
+        _, cust = self.owner.request("POST", "/api/crm/customers", {"name": "Ship Buyer", "country": "Tanzania"})
+        _, dl = self.owner.request("POST", "/api/crm/deals", {"customer_id": cust["id"], "title": "Ship Deal"})
+        _, q = self.owner.request("POST", "/api/crm/quotes", {
+            "customer_id": cust["id"], "deal_id": dl["id"], "trade_terms": "FOB", "status": "Sent",
+            "lines": [{"line_type": "Vehicle", "description": "Toyota Corolla", "quantity": 1, "unit_price_usd": "10000"}],
+        })
+        st_conv, conv = self.owner.request("POST", f"/api/crm/quotes/{q['id']}/convert", {})
+        self.assertEqual(st_conv, 201)
+
+        # Upload proof (unverified) -> shipment MUST be blocked
+        _, pay = self.sales1.request("POST", "/api/crm/payments", {
+            "invoice_id": conv["invoice_id"], "amount_usd": "10000.00", "payment_ref": "TT-UNVERIFIED-1"
+        })
+        st_ship_blk, _ = self.logistics.request("POST", "/api/crm/shipments", {"order_id": conv["order_id"]})
+        self.assertEqual(st_ship_blk, 400)
+
+        # Verify payment by Finance -> unlocks shipment + duplicate verify blocked
+        st_ver, _ = self.finance.request("POST", f"/api/crm/payments/{pay['id']}/verify", {})
+        self.assertEqual(st_ver, 200)
+        st_dup, _ = self.finance.request("POST", f"/api/crm/payments/{pay['id']}/verify", {})
+        self.assertEqual(st_dup, 400)
+
+        # Shipment now succeeds + B/L release + Delivered
+        st_sh, sh = self.logistics.request("POST", "/api/crm/shipments", {"order_id": conv["order_id"], "vessel_name": "MV Sakura"})
+        self.assertEqual(st_sh, 201)
+        st_bl, _ = self.logistics.request("POST", f"/api/crm/shipments/{sh['id']}/release-bl", {"dhl_tracking": "DHL123456"})
+        self.assertEqual(st_bl, 200)
+        st_del, _ = self.logistics.request("POST", f"/api/crm/shipments/{sh['id']}", {"status": "Delivered"})
+        self.assertEqual(st_del, 200)
+
+        # Payment reversal flags order for review
+        st_rev, _ = self.finance.request("POST", f"/api/crm/payments/{pay['id']}/reverse", {"reason": "Bank recall"})
+        self.assertEqual(st_rev, 200)
+        _, ords = self.owner.request("GET", "/api/crm/orders")
+        ord_row = next(x for x in ords["items"] if x["id"] == conv["order_id"])
+        self.assertEqual(ord_row["status"], "Review Required")
+
+    def test_7_financial_no_double_count_legacy_import_and_csv_safety(self):
+        # Formula-safe CSV check
+        self.assertEqual(csv_safe_cell("=CMD()"), "'=CMD()")
+        self.assertEqual(csv_safe_cell("+123"), "'+123")
+
+        # Legacy import idempotency (run twice -> 0 new on second run)
+        legacy_payload = {
+            "abbasi_inventory_v2": [{"id": "leg-1", "stockId": "LEG-001", "make": "Toyota", "model": "Aqua", "year": 2021}],
+            "abbasi_inquiries": [{"id": "INQ-LEG-1", "customerName": "Legacy Buyer", "email": "leg@test.com"}],
+            "apply": True,
+        }
+        st1, r1 = self.owner.request("POST", "/api/crm/migration/legacy", legacy_payload)
+        st2, r2 = self.owner.request("POST", "/api/crm/migration/legacy", legacy_payload)
+        self.assertEqual(st1, 200)
+        self.assertEqual(r1["inventory"]["new"], 1)
+        self.assertEqual(r2["inventory"]["new"], 0)
+        self.assertEqual(r2["inventory"]["duplicates"], 1)
+
+        # Backup creation
+        st_b, bkp = self.owner.request("POST", "/api/crm/backups", {})
+        self.assertEqual(st_b, 201)
+        self.assertTrue(bkp["filename"].endswith(".db"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

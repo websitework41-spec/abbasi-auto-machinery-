@@ -1070,6 +1070,8 @@
                     <div><label for="vf-wa">WhatsApp</label><input class="x-f" id="vf-wa" name="WhatsApp" type="tel" autocomplete="tel" /></div>
                     <div><label for="vf-country">Country</label><input class="x-f" id="vf-country" name="Country" required autocomplete="country-name" /></div>
                     <div><label for="vf-port">Port of discharge</label><input class="x-f" id="vf-port" name="Port" placeholder="e.g. Mombasa" /></div>
+                    <div><label for="vf-qty">Quantity</label><input class="x-f" id="vf-qty" name="Quantity" type="number" min="1" value="1" /></div>
+                    <div><label for="vf-terms">Trade terms</label><select class="x-f" id="vf-terms" name="TradeTerms"><option value="FOB">FOB</option><option value="C&amp;F">C&amp;F</option><option value="CIF">CIF</option></select></div>
                     <div><label>Shipment</label><div class="x-seg"><label><input type="radio" name="Shipment" value="RORO" checked /><span>RORO</span></label><label><input type="radio" name="Shipment" value="Container" /><span>Container</span></label></div></div>
                     <div class="x-full"><label for="vf-msg">Message</label><textarea class="x-f" id="vf-msg" name="Message" placeholder="Trade terms, quantity, inspection needs"></textarea></div>
                     <div class="x-full"><button class="x-btn x-btn--navy x-btn--block" type="submit">Request Quote <span class="x-arr">→</span></button></div>
@@ -1100,6 +1102,8 @@
               <div><label for="qf-email">Email</label><input class="x-f" id="qf-email" name="Email" type="email" required autocomplete="email" /></div>
               <div><label for="qf-phone">Phone / WhatsApp</label><input class="x-f" id="qf-phone" name="Phone" type="tel" autocomplete="tel" /></div>
               <div><label for="qf-country">Country</label><input class="x-f" id="qf-country" name="Country" required autocomplete="country-name" /></div>
+              <div><label for="qf-port">Destination port</label><input class="x-f" id="qf-port" name="Port" placeholder="e.g. Karachi / Mombasa" /></div>
+              <div><label for="qf-terms">Trade terms</label><select class="x-f" id="qf-terms" name="TradeTerms"><option value="FOB">FOB</option><option value="C&amp;F">C&amp;F</option><option value="CIF">CIF</option></select></div>
               <div class="x-full"><label for="qf-req">Vehicle requirement</label><input class="x-f" id="qf-req" name="Requirement" placeholder="e.g. 2022 Toyota Harrier, RHD" /></div>
               <div class="x-full"><label for="qf-msg">Message</label><textarea class="x-f" id="qf-msg" name="Message" placeholder="Budget, port, RORO or container, trade terms"></textarea></div>
               <div class="x-full x-acts" style="margin-top:0">
@@ -1175,40 +1179,40 @@
       </div>
 
       <div hidden id="x-pool">
-        <img data-id="car-1" src="v-rav4.jpg" alt="Toyota Rav4" />
-        <img data-id="car-2" src="v-corolla.jpg" alt="Toyota Corolla" />
-        <img data-id="car-3" src="v-leaf.jpg" alt="Nissan LEAF" />
-        <img data-id="car-4" src="v-corolla-touring.jpg" alt="Toyota Corolla Touring" />
-        <img data-id="car-5" src="v-crown.jpg" alt="Toyota Crown Royal Saloon" />
-        <img data-id="car-6" src="v-voxy.jpg" alt="Toyota Voxy Hybrid" />
-        <img data-id="car-7" src="v-harrier.jpg" alt="Toyota Harrier" />
-        <img data-id="car-8" src="v-harrier-hybrid.jpg" alt="Toyota Harrier Hybrid" />
-        <img data-id="car-9" src="v-challenger.jpg" alt="Dodge Challenger" />
-        <img data-id="car-10" src="v-hilux.jpg" alt="Toyota Hilux Double Cab" />
-        <img data-id="car-11" src="v-prado.jpg" alt="Toyota Land Cruiser Prado" />
-        <img data-id="truck-1" src="v-hino-ranger.jpg" alt="Hino Ranger 4-Ton Cargo" />
-        <img data-id="truck-2" src="v-canter.jpg" alt="Mitsubishi Fuso Canter" />
-        <img data-id="truck-3" src="v-howo.jpg" alt="Sinotruk HOWO Tipper" />
-        <img data-id="truck-4" src="v-supergreat.jpg" alt="Mitsubishi Fuso Super Great" />
-        <img data-id="machinery-1" src="v-cat308.jpg" alt="Caterpillar CAT 308" />
-        <img data-id="machinery-2" src="v-cat320.jpg" alt="Caterpillar CAT 320" />
-        <img data-id="machinery-3" src="v-dx140.jpg" alt="Doosan DX 140LC" />
-        <img data-id="machinery-4" src="v-pc210.jpg" alt="Komatsu PC210-10" />
-        <img data-id="car-12" src="v-vezel.jpg" alt="Honda Vezel Hybrid" />
-        <img data-id="car-13" src="v-swift.jpg" alt="Suzuki Swift" />
-        <img data-id="car-14" src="v-cx5.jpg" alt="Mazda CX-5" />
-        <img data-id="car-15" src="v-rx450h.jpg" alt="Lexus RX 450h" />
-        <img data-id="car-16" src="v-c200.jpg" alt="Mercedes-Benz C200" />
-        <img data-id="car-17" src="v-x5.jpg" alt="BMW X5" />
-        <img data-id="car-18" src="v-a5.jpg" alt="Audi A5 Coupe" />
-        <img data-id="car-19" src="v-golf.jpg" alt="Volkswagen Golf TSI" />
-        <img data-id="truck-5" src="v-forward.jpg" alt="Isuzu Forward" />
-        <img data-id="truck-6" src="v-coaster.jpg" alt="Toyota Coaster Bus" />
+        <img data-id="car-1" src="v-rav4.jpg" data-images="[&quot;v-rav4.jpg&quot;]" alt="Toyota Rav4" />
+        <img data-id="car-2" src="v-corolla.jpg" data-images="[&quot;v-corolla.jpg&quot;]" alt="Toyota Corolla" />
+        <img data-id="car-3" src="v-leaf.jpg" data-images="[&quot;v-leaf.jpg&quot;]" alt="Nissan LEAF" />
+        <img data-id="car-4" src="v-corolla-touring.jpg" data-images="[&quot;v-corolla-touring.jpg&quot;]" alt="Toyota Corolla Touring" />
+        <img data-id="car-5" src="v-crown.jpg" data-images="[&quot;v-crown.jpg&quot;]" alt="Toyota Crown Royal Saloon" />
+        <img data-id="car-6" src="v-voxy.jpg" data-images="[&quot;v-voxy.jpg&quot;]" alt="Toyota Voxy Hybrid" />
+        <img data-id="car-7" src="v-harrier.jpg" data-images="[&quot;v-harrier.jpg&quot;]" alt="Toyota Harrier" />
+        <img data-id="car-8" src="v-harrier-hybrid.jpg" data-images="[&quot;v-harrier-hybrid.jpg&quot;]" alt="Toyota Harrier Hybrid" />
+        <img data-id="car-9" src="v-challenger.jpg" data-images="[&quot;v-challenger.jpg&quot;]" alt="Dodge Challenger" />
+        <img data-id="car-10" src="v-hilux.jpg" data-images="[&quot;v-hilux.jpg&quot;]" alt="Toyota Hilux Double Cab" />
+        <img data-id="car-11" src="v-prado.jpg" data-images="[&quot;v-prado.jpg&quot;]" alt="Toyota Land Cruiser Prado" />
+        <img data-id="truck-1" src="v-hino-ranger.jpg" data-images="[&quot;v-hino-ranger.jpg&quot;]" alt="Hino RANGER 4-Ton Cargo" />
+        <img data-id="truck-2" src="v-canter.jpg" data-images="[&quot;v-canter.jpg&quot;]" alt="Mitsubishi Fuso Canter 3.5T" />
+        <img data-id="truck-3" src="v-howo.jpg" data-images="[&quot;v-howo.jpg&quot;]" alt="Sinotruk HOWO Tipper Dump Truck" />
+        <img data-id="truck-4" src="v-supergreat.jpg" data-images="[&quot;v-supergreat.jpg&quot;]" alt="Mitsubishi Fuso Super Great Tractor Head" />
+        <img data-id="machinery-1" src="v-cat308.jpg" data-images="[&quot;v-cat308.jpg&quot;]" alt="Caterpillar CAT 308 Mini Hydraulic Excavator" />
+        <img data-id="machinery-2" src="v-cat320.jpg" data-images="[&quot;v-cat320.jpg&quot;]" alt="Caterpillar CAT 320 Hydraulic Crawler Excavator" />
+        <img data-id="machinery-3" src="v-dx140.jpg" data-images="[&quot;v-dx140.jpg&quot;]" alt="Doosan DX 140LC Crawler Excavator" />
+        <img data-id="machinery-4" src="v-pc210.jpg" data-images="[&quot;v-pc210.jpg&quot;]" alt="Komatsu PC210-10 Excavator" />
+        <img data-id="car-12" src="v-vezel.jpg" data-images="[&quot;v-vezel.jpg&quot;]" alt="Honda Vezel Hybrid" />
+        <img data-id="car-13" src="v-swift.jpg" data-images="[&quot;v-swift.jpg&quot;]" alt="Suzuki Swift" />
+        <img data-id="car-14" src="v-cx5.jpg" data-images="[&quot;v-cx5.jpg&quot;]" alt="Mazda CX-5" />
+        <img data-id="car-15" src="v-rx450h.jpg" data-images="[&quot;v-rx450h.jpg&quot;]" alt="Lexus RX 450h" />
+        <img data-id="car-16" src="v-c200.jpg" data-images="[&quot;v-c200.jpg&quot;]" alt="Mercedes-Benz C200 Avantgarde" />
+        <img data-id="car-17" src="v-x5.jpg" data-images="[&quot;v-x5.jpg&quot;]" alt="BMW X5 xDrive" />
+        <img data-id="car-18" src="v-a5.jpg" data-images="[&quot;v-a5.jpg&quot;]" alt="Audi A5 Coupe" />
+        <img data-id="car-19" src="v-golf.jpg" data-images="[&quot;v-golf.jpg&quot;]" alt="Volkswagen Golf TSI" />
+        <img data-id="truck-5" src="v-forward.jpg" data-images="[&quot;v-forward.jpg&quot;]" alt="Isuzu Forward 4-Ton Truck" />
+        <img data-id="truck-6" src="v-coaster.jpg" data-images="[&quot;v-coaster.jpg&quot;]" alt="Toyota Coaster 29-Seater Bus" />
       </div>
     </div>
     <script src="hark.js"></script>
     <script>
-var CP={"bank":{"name":"Gunma Bank (群馬銀行)","branch":"Oura Town Branch / Oura Machi Branch (No. 233)","accountType":"Regular Account (普通)","accountNo":"0632572","swift":"GUNMAJPT (GUNMA JPT)","beneficiary":"ABBASI TRADING LLC","surchargeNote":"A standard fee of USD 25 must be remitted over the invoice total to cover receiving bank charges in Japan.","verificationNote":"Please verify all vehicle chassis numbers and remittance instructions before proceeding with payment."},"terms":[["1","Payment Terms & Advance",["Advance Remittance: Full payment must be transferred in advance to the designated seller bank account.","Payment Reference: The Proforma Invoice (PI) number must be clearly quoted in the transfer instructions.","Transfer Confirmation: Proof of transfer (TT / SWIFT copy) must be submitted immediately upon payment."]],["2","Bank Charges & Fees",["Buyer Liability: All remittance, intermediary, receiving, and currency conversion fees are borne by the buyer/consignee.","Fixed Banking Surcharge: A standard fee of USD 25 must be remitted over the invoice total to cover receiving bank charges in Japan."]],["3","Allocation & Stock Availability",["Payment Prioritization: Vehicle booking is finalized solely upon receipt of cleared full payment.","Prior Sale: Units are subject to prior sale. If a unit is sold before full funds clear, an equivalent vehicle cannot be guaranteed at the same quoted price."]],["4","Shipping & Transfer of Risk",["Carrier Terms: Shipping is arranged subject to the carrier’s terms once full payment has cleared.","Passing of Risk: Risk of loss, damage, or theft transfers to the buyer upon delivery to the carrier / terminal facility.","Transit & Delays: The seller is not liable for carrier schedule changes, port delays, theft, or transit damage."]],["5","Export Documentation",["Document Release: Original shipping and export documents (B/L, Export Certificate) are issued and dispatched only after 100% invoice settlement.","Third-Party Liability: The seller is not liable for losses or demurrage from delayed, retained, or lost documents handled by couriers or authorities."]],["6","Customs, Taxes & Compliance",["Duties & Taxes: Customs clearance, tariffs, and local port taxes are the exclusive responsibility of the buyer.","Import Compliance: The buyer must ensure compliance with destination country laws (age limits, drive side, standards). The buyer indemnifies the seller against any denied entry or regulatory penalties."]],["7","Cancellation & Default",["Non-Cancellable: Orders become strictly non-cancellable once shipping has been booked.","Default & Resale: Failure to pay the full invoice before vessel arrival constitutes default. The seller reserves the right to resell the unit and reallocate funds to cover expenses."]],["8","\"AS-IS, WHERE-IS\" Disclaimer",["No Warranties: Vehicles are sold strictly \"AS-IS, WHERE-IS\" without express or implied warranty of condition, roadworthiness, fitness for purpose, or mechanical state.","Mileage & Maintenance: No warranty is made regarding odometer accuracy. Vehicles may require servicing or repairs at the buyer’s cost."]]],"accept":"Remitting payment, confirming this proforma, or acting on this invoice constitutes full, irrevocable acceptance of all terms, conditions, and disclaimers specified above.","pay":"T/T (Telegraphic Transfer) · 100% Advance T/T","cur":"USD ($)","trade":"FOB / CIF / C&F (as agreed)","ship":"RORO (Roll-on/roll-off) & Container"};
+var CP={"bank": {"name": "Gunma Bank (群馬銀行)", "branch": "Oura Town Branch / Oura Machi Branch (No. 233)", "accountType": "Regular Account (普通)", "accountNo": "0632572", "swift": "GUNMAJPT (GUNMA JPT)", "beneficiary": "ABBASI TRADING LLC", "surchargeNote": "A standard fee of USD 25 must be remitted over the invoice total to cover receiving bank charges in Japan.", "verificationNote": "Please verify all vehicle chassis numbers and remittance instructions before proceeding with payment."}, "terms": [["1", "Payment Terms & Advance", ["Advance Remittance: Full payment must be transferred in advance to the designated seller bank account.", "Payment Reference: The Proforma Invoice (PI) number must be clearly quoted in the transfer instructions.", "Transfer Confirmation: Proof of transfer (TT / SWIFT copy) must be submitted immediately upon payment."]], ["2", "Bank Charges & Fees", ["Buyer Liability: All remittance, intermediary, receiving, and currency conversion fees are borne by the buyer/consignee.", "Fixed Banking Surcharge: A standard fee of USD 25 must be remitted over the invoice total to cover receiving bank charges in Japan."]], ["3", "Allocation & Stock Availability", ["Payment Prioritization: Vehicle booking is finalized solely upon receipt of cleared full payment.", "Prior Sale: Units are subject to prior sale. If a unit is sold before full funds clear, an equivalent vehicle cannot be guaranteed at the same quoted price."]], ["4", "Shipping & Transfer of Risk", ["Carrier Terms: Shipping is arranged subject to the carrier’s terms once full payment has cleared.", "Passing of Risk: Risk of loss, damage, or theft transfers to the buyer upon delivery to the carrier / terminal facility.", "Transit & Delays: The seller is not liable for carrier schedule changes, port delays, theft, or transit damage."]], ["5", "Export Documentation", ["Document Release: Original shipping and export documents (B/L, Export Certificate) are issued and dispatched only after 100% invoice settlement.", "Third-Party Liability: The seller is not liable for losses or demurrage from delayed, retained, or lost documents handled by couriers or authorities."]], ["6", "Customs, Taxes & Compliance", ["Duties & Taxes: Customs clearance, tariffs, and local port taxes are the exclusive responsibility of the buyer.", "Import Compliance: The buyer must ensure compliance with destination country laws (age limits, drive side, standards). The buyer indemnifies the seller against any denied entry or regulatory penalties."]], ["7", "Cancellation & Default", ["Non-Cancellable: Orders become strictly non-cancellable once shipping has been booked.", "Default & Resale: Failure to pay the full invoice before vessel arrival constitutes default. The seller reserves the right to resell the unit and reallocate funds to cover expenses."]], ["8", "\"AS-IS, WHERE-IS\" Disclaimer", ["No Warranties: Vehicles are sold strictly \"AS-IS, WHERE-IS\" without express or implied warranty of condition, roadworthiness, fitness for purpose, or mechanical state.", "Mileage & Maintenance: No warranty is made regarding odometer accuracy. Vehicles may require servicing or repairs at the buyer’s cost."]]], "accept": "Remitting payment, confirming this proforma, or acting on this invoice constitutes full, irrevocable acceptance of all terms, conditions, and disclaimers specified above.", "pay": "T/T (Telegraphic Transfer) · 100% Advance T/T", "cur": "USD ($)", "trade": "FOB / CIF / C&F (as agreed)", "ship": "RORO (Roll-on/roll-off) & Container"};
 var LISTS={"makes":["All Makes","Toyota","Nissan","Honda","Mitsubishi","Mitsubishi Fuso","Suzuki","Mazda","Isuzu","Lexus","Hino","Sinotruk","Caterpillar","Komatsu","Doosan","Mercedes-Benz","BMW","Audi","Volkswagen","Dodge","Ford"],"bodies":["All Types","Sedan","SUV","Wagon","Hatchback","Coupe","Sports Car","Van","Bus","Truck","Machinery","Mini Van","Pick Up","Cargo Truck","Tipper / Dump","Tractor Head","Excavator"],"years":["2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"],"steer":["All Steering","Right Hand (RHD)","Left Hand (LHD)"],"origins":["Japan","United Arab Emirates","Germany","China","Singapore & Thailand","South Korea","United Kingdom","United States"]};
 var FAQ=[["How do I obtain the quotation for a vehicle or heavy machinery unit?","All units are listed as \"Price on Request\" because ocean freight, insurance, and agreed trade terms (FOB / CIF / C&F) vary by port of discharge (e.g., Karachi, Dubai, Mombasa) and shipment mode (RORO vs. Container). Click \"Request Quote\" or contact our Gunma export desk on WhatsApp (+81 90-1765-5641) to receive a Proforma Invoice in USD ($)."],["What are Abbasi Trading LLC’s payment and bank remittance terms?","Payments are settled in USD ($) via 100% Advance T/T (Telegraphic Transfer) to our official Gunma Bank account (Oura Machi Branch No. 233, Account No. 0632572, SWIFT: GUNMAJPT, Beneficiary: ABBASI TRADING LLC). Buyers must quote the Proforma Invoice (PI) number, add the standard USD 25 receiving bank surcharge in Japan, and submit the TT/SWIFT copy immediately."],["From which Japanese ports do you ship, and how are documents released?","Primary loading ports are Yokohama and Kobe, Japan, with scheduled RORO (Roll-on/roll-off) and container sailings. Original shipping and export documents (Bill of Lading and Export Certificate) are issued and dispatched solely after 100% invoice settlement has cleared."],["What warranties and pre-sale terms apply to exported vehicles?","Units are subject to prior sale, and vehicle booking is finalized upon receipt of cleared full payment. All vehicles and machinery are sold strictly \"AS-IS, WHERE-IS\" without express or implied warranty regarding condition, roadworthiness, or odometer accuracy, and orders become non-cancellable once shipping is booked."],["Can I source commercial trucks and heavy construction machinery?","Yes. Abbasi Auto Machinery specializes in heavy machinery (Caterpillar, Komatsu, Doosan excavators and earthmovers), commercial trucks (Hino, Mitsubishi Fuso, Sinotruk HOWO), and Japanese & global passenger vehicles."]];
 var PROTO=[
@@ -1487,37 +1491,76 @@ var VR=[["car-1", "JPDC09032", "Toyota", "Rav4", 2026, "18,200 km", "2500 CC", "
   function updGenWa() { $("#mq-wa").href = WA + encodeURIComponent(genMsg()); }
   ["#qf-req", "#qf-country"].forEach(function (s) { $(s).addEventListener("input", updGenWa); });
   $$("#vm-form, #mq-form, #ct-form").forEach(function (f) {
-    f.addEventListener("submit", function (e) {
+    f.addEventListener("submit", async function (e) {
       e.preventDefault();
-      var lines = []; var formObj = {}; new FormData(f).forEach(function (val, k) { if (String(val).trim()) { lines.push(k + ": " + val); formObj[k] = val; } });
+      if (f.dataset.submitting === "1") return;
+      var btn = f.querySelector('button[type="submit"]');
+      var origBtnHtml = btn ? btn.innerHTML : "";
+      var errBox = f.querySelector(".x-form-err");
+      if (!errBox) {
+        errBox = document.createElement("div");
+        errBox.className = "x-form-err x-full";
+        errBox.style.cssText = "display:none;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;";
+        f.insertBefore(errBox, f.lastElementChild);
+      }
+      errBox.style.display = "none";
+
+      if (!f.dataset.idemKey) {
+        f.dataset.idemKey = "IDEM-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+      }
+
+      var lines = []; var formObj = {};
+      new FormData(f).forEach(function (val, k) { if (String(val).trim()) { lines.push(k + ": " + val); formObj[k] = String(val).trim(); } });
       var kind = f.getAttribute("data-kind"), veh = kind === "veh", ct = kind === "contact", head = veh ? vehMsg(cur) : ct ? CO + "I have an export inquiry." : genMsg();
       var body = head + "\n\n" + lines.join("\n"), subj = veh ? "Proforma request: " + cur.stockId + " " + cur.make + " " + cur.model : ct ? "Website inquiry" : "Proforma Invoice request";
+
+      var payload = {
+        idempotency_key: f.dataset.idemKey,
+        kind: kind,
+        inventory_id: veh && cur ? cur.id : "",
+        stock_id: veh && cur ? cur.stockId : "",
+        vehicle: veh && cur ? (cur.stockId + " · " + cur.year + " " + cur.make + " " + cur.model) : (formObj.Requirement || "General Inquiry"),
+        name: formObj.Name || formObj.name || "",
+        email: formObj.Email || formObj.email || "",
+        phone: formObj.WhatsApp || formObj.Phone || formObj.phone || "",
+        country: formObj.Country || formObj.country || "",
+        port: formObj.Port || formObj.port || "",
+        quantity: formObj.Quantity || 1,
+        trade_terms: formObj.TradeTerms || "FOB",
+        message: formObj.Message || formObj.Requirement || lines.join("; ")
+      };
+
+      f.dataset.submitting = "1";
+      if (btn) { btn.disabled = true; btn.textContent = "Submitting..."; }
+
       try {
-        var inqItem = {
-          id: "INQ-" + Date.now(),
-          date: new Date().toISOString(),
-          kind: kind,
-          vehicle: veh && cur ? (cur.stockId + " · " + cur.year + " " + cur.make + " " + cur.model) : "General Inquiry",
-          customerName: formObj.name || formObj.qf_name || formObj.c_name || "Customer",
-          email: formObj.email || formObj.qf_email || formObj.c_email || "",
-          phone: formObj.phone || formObj.qf_phone || formObj.c_phone || "",
-          country: formObj.country || formObj.qf_country || "",
-          port: formObj.port || formObj.qf_port || "",
-          message: formObj.notes || formObj.message || lines.join("; "),
-          data: formObj,
-          status: "New"
-        };
-        var storedInqs = JSON.parse(localStorage.getItem("abbasi_inquiries") || "[]");
-        storedInqs.unshift(inqItem);
-        localStorage.setItem("abbasi_inquiries", JSON.stringify(storedInqs));
-        fetch("/api/inquiries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(inqItem) }).catch(function(){});
-      } catch (err) {}
-      var ok = f.parentNode.querySelector(".x-ok");
-      ok.querySelector(".x-ok-mail").href = "mailto:" + MAIL + "?subject=" + encodeURIComponent(subj) + "&body=" + encodeURIComponent(body);
-      ok.querySelector(".x-ok-wa").href = WA + encodeURIComponent(body);
-      f.hidden = true; ok.hidden = false;
-      var c = ok.cloneNode(true); ok.parentNode.replaceChild(c, ok); /* restart check animation */
-      c.querySelector(".x-ok-mail").focus({ preventScroll: true });
+        var res = await fetch("/api/public/inquiries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        var data = {};
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || ("Server returned " + res.status));
+        }
+
+        delete f.dataset.idemKey;
+        var ok = f.parentNode.querySelector(".x-ok");
+        var okTitle = ok.querySelector("h3");
+        if (okTitle && data.ref_no) okTitle.textContent = "Request saved (" + data.ref_no + ")";
+        ok.querySelector(".x-ok-mail").href = "mailto:" + MAIL + "?subject=" + encodeURIComponent(subj + (data.ref_no ? " [" + data.ref_no + "]" : "")) + "&body=" + encodeURIComponent(body);
+        ok.querySelector(".x-ok-wa").href = WA + encodeURIComponent(body);
+        f.hidden = true; ok.hidden = false;
+        var c = ok.cloneNode(true); ok.parentNode.replaceChild(c, ok);
+        c.querySelector(".x-ok-mail").focus({ preventScroll: true });
+      } catch (err) {
+        errBox.textContent = "Could not submit your inquiry: " + (err.message || "Network error") + ". Your details are preserved—please try again or contact us on WhatsApp.";
+        errBox.style.display = "block";
+      } finally {
+        delete f.dataset.submitting;
+        if (btn) { btn.disabled = false; btn.innerHTML = origBtnHtml; }
+      }
     });
   });
 
