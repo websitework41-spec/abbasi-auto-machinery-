@@ -6,3 +6,6 @@ extract_data.py
 storage/
 .env
 *.db
+test-reports/
+.pytest_cache/
+__pycache__/
