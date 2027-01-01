@@ -1,7 +1,25 @@
 """Reusable browser-level helpers independent of backend implementation."""
 
+import base64
+import hashlib
+import hmac
 import re
+import struct
+import time
 from playwright.sync_api import Page, expect
+
+
+def generate_totp(secret_b32: str, for_time: int = None, step: int = 30) -> str:
+    """Compute a 6-digit RFC 6238 TOTP code from a Base32 secret."""
+    clean = secret_b32.strip().replace(" ", "").upper()
+    pad = "=" * ((8 - len(clean) % 8) % 8)
+    key = base64.b32decode(clean + pad)
+    counter = int((for_time if for_time is not None else time.time()) // step)
+    msg = struct.pack(">Q", counter)
+    digest = hmac.new(key, msg, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    code = (struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF) % 1000000
+    return f"{code:06d}"
 
 
 def block_external_traffic(page: Page):

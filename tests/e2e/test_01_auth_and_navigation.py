@@ -3,7 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.helpers import create_staff_via_ui, ensure_owner_and_login, login_via_ui, logout_via_ui
+from tests.e2e.helpers import create_staff_via_ui, ensure_owner_and_login, generate_totp, login_via_ui, logout_via_ui
 
 OWNER_EMAIL = "e2e.owner@example.test"
 OWNER_PASS = "OwnerPass!2027"
@@ -30,6 +30,46 @@ def test_01_owner_setup_login_reload_and_logout(page, base_url):
     # Valid re-login
     login_via_ui(page, base_url, OWNER_EMAIL, OWNER_PASS)
     expect(page.locator("header.topbar")).to_contain_text("OWNER")
+
+
+@pytest.mark.e2e
+def test_01b_totp_two_factor_authentication(page, base_url):
+    """Area 1 (Hardening): Enable TOTP 2FA via Security modal, block login without code, succeed with valid TOTP."""
+    ensure_owner_and_login(page, base_url, OWNER_EMAIL, OWNER_PASS, name="E2E Owner")
+    mfa_email = "e2e.mfa@example.test"
+    mfa_pass = "MfaPass!2027"
+    create_staff_via_ui(page, "E2E MFA Staff", mfa_email, "manager", mfa_pass)
+
+    logout_via_ui(page)
+    login_via_ui(page, base_url, mfa_email, mfa_pass)
+
+    # Open Security modal and enable TOTP
+    page.click("#btn-security")
+    page.click("#m-mfa-gen")
+    secret_el = page.locator("#m-mfa-box code")
+    secret_el.wait_for(state="visible", timeout=10000)
+    secret = secret_el.inner_text().strip()
+    assert len(secret) >= 16
+
+    code = generate_totp(secret)
+    page.fill("#m-mfa-code", code)
+    page.click("#m-mfa-verify")
+    page.locator("#modal-bg").wait_for(state="hidden", timeout=10000)
+
+    # Logout and verify login WITHOUT TOTP code is rejected
+    logout_via_ui(page)
+    page.fill('#login-form input[name="email"]', mfa_email)
+    page.fill('#login-form input[name="password"]', mfa_pass)
+    page.click('#login-form button[type="submit"]')
+    expect(page.locator(".alert--err")).to_be_visible()
+
+    # Login WITH valid TOTP code succeeds
+    page.fill('#login-form input[name="email"]', mfa_email)
+    page.fill('#login-form input[name="password"]', mfa_pass)
+    page.fill('#login-form input[name="totp_code"]', generate_totp(secret))
+    page.click('#login-form button[type="submit"]')
+    page.locator("header.topbar").wait_for(state="visible", timeout=10000)
+    expect(page.locator("header.topbar")).to_contain_text("MANAGER")
 
 
 @pytest.mark.e2e

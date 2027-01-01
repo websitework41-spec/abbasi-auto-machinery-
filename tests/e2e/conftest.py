@@ -1,12 +1,15 @@
 """Pytest fixtures, isolated test server, failure screenshots, and HTML reporter."""
 
 import html
+import json
 import os
 import shutil
 import tempfile
 import threading
 import time
 from datetime import datetime, timezone
+
+from urllib.parse import urlparse
 
 import pytest
 from playwright.sync_api import sync_playwright
@@ -40,10 +43,16 @@ def pytest_configure(config):
 
 @pytest.fixture(scope="session")
 def base_url():
-    """Provide CRM_BASE_URL if set (for PHP/MySQL reuse), else start an isolated local server."""
+    """Provide CRM_BASE_URL if set (strictly localhost-only), else start an isolated local server."""
     global _ACTIVE_BASE_URL
     ext = (os.environ.get("CRM_BASE_URL") or "").strip().rstrip("/")
     if ext:
+        parsed = urlparse(ext)
+        host = (parsed.hostname or "").lower()
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            raise RuntimeError(
+                f"SAFETY BLOCK: Automated tests are strictly forbidden from running against non-local/production URL '{ext}'."
+            )
         _ACTIVE_BASE_URL = ext
         yield ext
         return
@@ -256,3 +265,6 @@ def pytest_sessionfinish(session, exitstatus):
 </html>"""
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(doc)
+    json_path = os.path.join(REPORT_DIR, "e2e-results.json")
+    with open(json_path, "w", encoding="utf-8") as jf:
+        json.dump({"base_url": _ACTIVE_BASE_URL, "duration": total_dur, "results": _RESULTS}, jf, indent=2)

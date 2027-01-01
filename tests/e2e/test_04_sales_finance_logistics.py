@@ -155,3 +155,34 @@ def test_09_to_15_full_sales_finance_logistics_and_documents_flow(page, base_url
     finally:
         if os.path.exists(tmp_doc):
             os.remove(tmp_doc)
+
+
+@pytest.mark.e2e
+def test_12_13_18_exact_financials_partial_full_reversal_and_dashboard(page, base_url):
+    """Areas 12, 13, 18 (Hardening): Verify exact USD math, partial/full balances, reversal -> Review Required, and Dashboard sync."""
+    ensure_owner_and_login(page, base_url, OWNER_EMAIL, OWNER_PASS)
+
+    # 1. Verify exact financial numbers from test_09_to_15 (11,500.00 invoiced, 11,500.00 verified cash, 300.00 expense, 11,200.00 or 11,500.00 profit)
+    page.goto(f"{base_url}/crm/finance", wait_until="networkidle")
+    fin_text = page.locator("main.content").inner_text()
+    assert "USD 11,500.00" in fin_text
+    assert "USD 300.00" in fin_text
+
+    # 2. Reverse PW-TT-FINAL-2 (6,500.00) via UI -> verified cash must drop by 6,500.00 to 5,000.00
+    page.on("dialog", lambda d: d.accept("Fictional bank recall test"))
+    page.locator("tr", has_text="PW-TT-FINAL-2").locator(".pay-reverse").click()
+    expect(page.locator("tr", has_text="PW-TT-FINAL-2")).to_contain_text("Reversed")
+
+    # Verify exact recalculated balances on Finance & Dashboard
+    fin_after = page.locator("main.content").inner_text()
+    assert "USD 5,000.00" in fin_after, f"Expected Verified Cash Received = USD 5,000.00 after reversal, got:\n{fin_after}"
+
+    # Verify affected Order is flagged Review Required on /crm/orders
+    page.goto(f"{base_url}/crm/orders", wait_until="networkidle")
+    expect(page.locator("table").nth(0)).to_contain_text("Review Required")
+
+    # Verify Dashboard KPIs & Financials reflect exact post-reversal Outstanding = USD 6,500.00 and Cash Received = USD 5,000.00
+    page.goto(f"{base_url}/crm/", wait_until="networkidle")
+    dash_text = page.locator("main.content").inner_text()
+    assert "5000.00" in dash_text or "5,000.00" in dash_text
+    assert "6500.00" in dash_text or "6,500.00" in dash_text
