@@ -222,7 +222,8 @@ def list_leads(filters: dict, user: dict, db_path: str = None) -> dict:
         rows = conn.execute(
             f"""
             SELECT i.*, s.name AS assigned_staff_name,
-                   c.name AS customer_record_name, c.customer_code
+                   c.name AS customer_record_name, c.customer_code,
+                   c.email AS matched_customer_email, c.phone AS matched_customer_phone
             FROM inquiries i
             LEFT JOIN staff s ON s.id = i.assigned_staff_id
             LEFT JOIN customers c ON c.id = COALESCE(i.customer_id, i.matched_customer_id)
@@ -332,13 +333,14 @@ def update_lead(inq_id: str, payload: dict, actor: dict, db_path: str = None) ->
                 link=f"/crm/leads?id={inq_id}",
             )
 
+        action = "Lead Assigned" if (assigned and assigned != lead["assigned_staff_id"]) else "Lead Updated"
         log_audit(
             conn,
             actor_id=actor["id"],
             actor_name=actor["name"],
             actor_role=actor["role"],
             category="Lead",
-            action="Lead Updated",
+            action=action,
             entity_type="inquiry",
             entity_id=inq_id,
             summary=f"{lead['ref_no']} -> status={status}, priority={priority}, assigned={assigned or 'unassigned'}",
@@ -352,12 +354,29 @@ def convert_lead_to_customer_and_deal(inq_id: str, payload: dict, actor: dict, d
         lead = row_to_dict(conn.execute("SELECT * FROM inquiries WHERE id = ?", (inq_id,)).fetchone())
         if not lead:
             raise ValueError("Lead not found.")
+        if lead.get("status") == "Converted":
+            raise ValueError("Lead has already been converted to a deal.")
+        existing_deal = row_to_dict(conn.execute("SELECT id, deal_no FROM deals WHERE inquiry_id = ? AND is_archived = 0", (inq_id,)).fetchone())
+        if existing_deal:
+            raise ValueError(f"Lead is already linked to deal {existing_deal['deal_no']}.")
 
-        customer_id = payload.get("customer_id") or lead.get("customer_id") or lead.get("matched_customer_id")
-        if not customer_id:
+        create_new = bool(payload.get("create_new_customer"))
+        if create_new:
+            customer_id = None
+        else:
+            customer_id = (payload.get("customer_id") or "").strip() or lead.get("customer_id") or lead.get("matched_customer_id")
+
+        if customer_id:
+            cust_row = row_to_dict(conn.execute("SELECT id, customer_code, name FROM customers WHERE id = ? AND is_archived = 0", (customer_id,)).fetchone())
+            if not cust_row:
+                raise ValueError("Selected customer was not found.")
+            code = cust_row["customer_code"]
+            customer_name = cust_row["name"]
+        else:
             # Create new customer
             customer_id = f"CUS-{uuid.uuid4().hex[:10].upper()}"
             code = f"AAM-C-{uuid.uuid4().hex[:5].upper()}"
+            customer_name = lead["customer_name"]
             conn.execute(
                 """
                 INSERT INTO customers (
@@ -367,12 +386,23 @@ def convert_lead_to_customer_and_deal(inq_id: str, payload: dict, actor: dict, d
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    customer_id, code, lead["customer_name"], lead["company_name"] or "",
+                    customer_id, code, customer_name, lead["company_name"] or "",
                     payload.get("customer_type") or ("Company" if lead["company_name"] else "Individual"),
                     lead["email"], lead["email_norm"], lead["phone"], lead["phone_norm"],
                     lead["country"], lead["port"],
                     lead["assigned_staff_id"] or actor["id"], now, now,
                 ),
+            )
+            log_audit(
+                conn,
+                actor_id=actor["id"],
+                actor_name=actor["name"],
+                actor_role=actor["role"],
+                category="Customer",
+                action="Customer Created",
+                entity_type="customer",
+                entity_id=customer_id,
+                summary=f"Created customer {code} ({customer_name}) from lead {lead['ref_no']}",
             )
 
         # Create deal
@@ -419,9 +449,15 @@ def convert_lead_to_customer_and_deal(inq_id: str, payload: dict, actor: dict, d
             action="Lead Converted to Deal",
             entity_type="deal",
             entity_id=deal_id,
-            summary=f"Converted {lead['ref_no']} -> Customer {customer_id}, Deal {deal_no}",
+            summary=f"Converted {lead['ref_no']} -> Customer {customer_id} ({code}), Deal {deal_no}",
         )
-        return {"customer_id": customer_id, "deal_id": deal_id, "deal_no": deal_no}
+        return {
+            "customer_id": customer_id,
+            "customer_code": code,
+            "customer_name": customer_name,
+            "deal_id": deal_id,
+            "deal_no": deal_no,
+        }
 
 
 def merge_customers(source_id: str, target_id: str, actor: dict, db_path: str = None) -> dict:

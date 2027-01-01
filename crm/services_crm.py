@@ -462,6 +462,17 @@ def create_task(payload: dict, actor: dict, db_path: str = None) -> dict:
                 due_at, payload.get("remind_at") or due_at, now, now,
             ),
         )
+        log_audit(
+            conn,
+            actor_id=actor["id"],
+            actor_name=actor["name"],
+            actor_role=actor["role"],
+            category="Task",
+            action="Task Created",
+            entity_type="task",
+            entity_id=tid,
+            summary=f"Created task '{title}' (priority={payload.get('priority') or 'Medium'}, assigned_to={assigned_to}, due={due_at[:16]})",
+        )
         return row_to_dict(conn.execute("SELECT * FROM tasks WHERE id = ?", (tid,)).fetchone())
 
 
@@ -478,6 +489,18 @@ def complete_task(tid: str, payload: dict, actor: dict, db_path: str = None) -> 
         conn.execute(
             "UPDATE tasks SET status = ?, completed_at = ?, completion_notes = ?, updated_at = ? WHERE id = ?",
             (status, comp_at, payload.get("completion_notes") or "", now, tid),
+        )
+        action = "Task Completed" if status == "Completed" else f"Task {status}"
+        log_audit(
+            conn,
+            actor_id=actor["id"],
+            actor_name=actor["name"],
+            actor_role=actor["role"],
+            category="Task",
+            action=action,
+            entity_type="task",
+            entity_id=tid,
+            summary=f"{t['title']}: {t['status']} -> {status}",
         )
         return row_to_dict(conn.execute("SELECT * FROM tasks WHERE id = ?", (tid,)).fetchone())
 

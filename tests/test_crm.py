@@ -322,6 +322,94 @@ class AbbasiCRMTestSuite(unittest.TestCase):
         self.assertEqual(st_b, 201)
         self.assertTrue(bkp["filename"].endswith(".db"))
 
+    def test_8_customer_profile_consistency_and_error_states(self):
+        # Create customer with empty histories
+        st_c, cust = self.sales1.request("POST", "/api/crm/customers", {"name": "Profile Empty Buyer", "country": "UAE"})
+        self.assertEqual(st_c, 201)
+        st_p, prof = self.sales1.request("GET", f"/api/crm/customers/{cust['id']}")
+        self.assertEqual(st_p, 200)
+        for key in ("contacts", "inquiries", "deals", "tasks", "communications", "quotes", "orders", "invoices", "payments", "shipments", "documents"):
+            self.assertIn(key, prof)
+            self.assertIsInstance(prof[key], list)
+            self.assertEqual(len(prof[key]), 0)
+        self.assertNotIn("comms", prof)
+
+        # Populated communications & deals
+        self.sales1.request("POST", "/api/crm/deals", {"customer_id": cust["id"], "title": "Profile Populated Deal"})
+        self.sales1.request("POST", "/api/crm/communications", {"customer_id": cust["id"], "channel": "WhatsApp", "body": "Sent proforma specs"})
+        st_p2, prof2 = self.sales1.request("GET", f"/api/crm/customers/{cust['id']}")
+        self.assertEqual(st_p2, 200)
+        self.assertEqual(len(prof2["deals"]), 1)
+        self.assertEqual(len(prof2["communications"]), 1)
+
+        # Error states: 404 not found, 403 unauthorized sales user (fresh active sales account)
+        st_404, _ = self.owner.request("GET", "/api/crm/customers/CUS-DOESNOTEXIST")
+        self.assertEqual(st_404, 404)
+        _, s_other = self.owner.request("POST", "/api/crm/staff", {
+            "name": "Sales Three", "email": "sales3@test.com", "role": "sales", "password": "Password123!"
+        })
+        sales3 = ClientSession(self.base_url)
+        sales3.request("POST", "/api/auth/login", {"email": "sales3@test.com", "password": "Password123!"})
+        st_403, _ = sales3.request("GET", f"/api/crm/customers/{cust['id']}")
+        self.assertEqual(st_403, 403)
+
+    def test_9_lead_conversion_duplicate_prevention_and_search(self):
+        # Create two leads and test search/filter
+        _, l1 = self.owner.request("POST", "/api/crm/leads", {"customer_name": "Alpha Importer", "email": "alpha@test.com", "country": "Kenya", "vehicle_label": "Toyota Prado"})
+        _, l2 = self.owner.request("POST", "/api/crm/leads", {"customer_name": "Beta Motors", "email": "beta@test.com", "country": "Ghana", "vehicle_label": "Hino Ranger"})
+        st_s, s_res = self.owner.request("GET", "/api/crm/leads?q=Alpha")
+        self.assertEqual(st_s, 200)
+        self.assertEqual(s_res["total"], 1)
+        self.assertEqual(s_res["items"][0]["id"], l1["id"])
+
+        # Convert lead once -> succeeds
+        st_conv1, conv1 = self.owner.request("POST", f"/api/crm/leads/{l1['id']}/convert", {"expected_value_usd": "18500"})
+        self.assertEqual(st_conv1, 200)
+        self.assertTrue(conv1["deal_no"].startswith("AAM-DL-"))
+
+        # Second conversion attempt on already converted lead MUST fail (duplicate prevention)
+        st_conv2, err2 = self.owner.request("POST", f"/api/crm/leads/{l1['id']}/convert", {})
+        self.assertEqual(st_conv2, 400)
+        self.assertIn("already", err2["error"].lower())
+
+        # Matched existing customer vs create_new_customer
+        _, l_dup = self.owner.request("POST", "/api/crm/leads", {"customer_name": "Alpha Importer", "email": "alpha@test.com", "vehicle_label": "Toyota Hilux"})
+        self.assertEqual(l_dup["matched_customer_id"], conv1["customer_id"])
+        st_conv3, conv3 = self.owner.request("POST", f"/api/crm/leads/{l_dup['id']}/convert", {"customer_id": conv1["customer_id"]})
+        self.assertEqual(st_conv3, 200)
+        self.assertEqual(conv3["customer_id"], conv1["customer_id"])
+
+        # Ensure l2 still unaffected
+        st_s2, s2_res = self.owner.request("GET", "/api/crm/leads?q=Beta")
+        self.assertEqual(st_s2, 200)
+        self.assertEqual(s2_res["items"][0]["id"], l2["id"])
+
+    def test_10_task_audit_events_and_audit_filtering(self):
+        # Create and complete task -> both must record audit events
+        st_t, task = self.sales1.request("POST", "/api/crm/tasks", {
+            "title": "Follow up audit test",
+            "priority": "High",
+            "due_at": "2027-01-10T10:00:00Z",
+        })
+        self.assertEqual(st_t, 201)
+        st_c, _ = self.sales1.request("POST", f"/api/crm/tasks/{task['id']}/complete", {"completion_notes": "Called buyer"})
+        self.assertEqual(st_c, 200)
+
+        # Ordinary sales staff CANNOT view audit trail
+        st_no, _ = self.sales1.request("GET", "/api/crm/audit")
+        self.assertEqual(st_no, 403)
+
+        # Owner can filter audit trail by action and entity_id
+        st_a1, a1 = self.owner.request("GET", f"/api/crm/audit?action=Task+Created&q={task['id']}")
+        self.assertEqual(st_a1, 200)
+        self.assertGreaterEqual(len(a1["items"]), 1)
+        self.assertEqual(a1["items"][0]["entity_id"], task["id"])
+
+        st_a2, a2 = self.owner.request("GET", f"/api/crm/audit?action=Task+Completed&entity_type=task&q={task['id']}")
+        self.assertEqual(st_a2, 200)
+        self.assertGreaterEqual(len(a2["items"]), 1)
+        self.assertEqual(a2["items"][0]["action"], "Task Completed")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

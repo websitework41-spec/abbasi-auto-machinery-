@@ -93,7 +93,7 @@ from crm.services_sales import (
 )
 
 CRM_APP_PATH = os.path.join(BASE_DIR, "crm", "app.html")
-BLOCKED_PREFIXES = ("/storage/", "/data/", "/crm/db", "/crm/migrations", "/crm/auth", "/crm/audit", "/crm/services", "/crm/migrate", "/crm/scheduler", "/.git", "/.env")
+BLOCKED_PREFIXES = ("/storage/", "/data/", "/crm/db.py", "/crm/migrations.py", "/crm/auth.py", "/crm/audit.py", "/crm/services", "/crm/migrate_legacy.py", "/crm/scheduler.py", "/crm/__init__.py", "/.git", "/.env")
 
 
 class AbbasiCRMHandler(SimpleHTTPRequestHandler):
@@ -462,9 +462,42 @@ class AbbasiCRMHandler(SimpleHTTPRequestHandler):
             user, _ = self._require_auth("audit.view")
             if not user:
                 return
+            where = ["1=1"]
+            params = []
+            if qs.get("actor_id"):
+                where.append("actor_id = ?")
+                params.append(qs["actor_id"].strip())
+            if qs.get("action"):
+                where.append("action = ?")
+                params.append(qs["action"].strip())
+            if qs.get("entity_type"):
+                where.append("entity_type = ?")
+                params.append(qs["entity_type"].strip())
+            if qs.get("date_from"):
+                where.append("substr(created_at, 1, 10) >= ?")
+                params.append(qs["date_from"].strip())
+            if qs.get("date_to"):
+                where.append("substr(created_at, 1, 10) <= ?")
+                params.append(qs["date_to"].strip())
+            if qs.get("q"):
+                q = f"%{qs['q'].strip().lower()}%"
+                where.append("(lower(id) LIKE ? OR lower(entity_id) LIKE ? OR lower(summary) LIKE ? OR lower(actor_name) LIKE ? OR lower(action) LIKE ?)")
+                params.extend([q] * 5)
+            limit = min(int(qs.get("limit", 50)), 200)
+            offset = max(int(qs.get("offset", 0)), 0)
+            w_sql = " AND ".join(where)
             with readonly(self.db_path) as conn:
-                items = rows_to_dicts(conn.execute("SELECT * FROM audit_events ORDER BY created_at DESC LIMIT 300").fetchall())
-            self.send_json({"items": items})
+                total = conn.execute(f"SELECT COUNT(*) FROM audit_events WHERE {w_sql}", params).fetchone()[0]
+                items = rows_to_dicts(
+                    conn.execute(
+                        f"SELECT * FROM audit_events WHERE {w_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                        params + [limit, offset],
+                    ).fetchall()
+                )
+                actions = [r[0] for r in conn.execute("SELECT DISTINCT action FROM audit_events ORDER BY action ASC").fetchall() if r[0]]
+                entity_types = [r[0] for r in conn.execute("SELECT DISTINCT entity_type FROM audit_events WHERE entity_type != '' ORDER BY entity_type ASC").fetchall()]
+                actors = rows_to_dicts(conn.execute("SELECT DISTINCT actor_id, actor_name FROM audit_events WHERE actor_id != '' ORDER BY actor_name ASC").fetchall())
+            self.send_json({"items": items, "total": total, "actions": actions, "entity_types": entity_types, "actors": actors})
             return
 
         if path.startswith("/api/crm/export/"):

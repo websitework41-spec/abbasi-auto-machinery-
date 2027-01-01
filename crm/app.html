@@ -105,7 +105,7 @@
 
     .main { display: flex; flex-direction: column; min-width: 0; }
     .topbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
       padding: 12px 20px; background: var(--navy-2); border-bottom: 1px solid var(--border);
       position: sticky; top: 0; z-index: 30;
     }
@@ -123,6 +123,7 @@
     .alert--err { background: rgba(239,68,68,.15); border: 1px solid rgba(239,68,68,.4); color: #fca5a5; }
     .alert--ok { background: rgba(16,185,129,.15); border: 1px solid rgba(16,185,129,.4); color: #6ee7b7; }
     .alert--warn { background: rgba(245,158,11,.15); border: 1px solid rgba(245,158,11,.4); color: #fde68a; }
+    .alert--info { background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.35); color: #bae6fd; }
 
     .modal-bg { position: fixed; inset: 0; background: rgba(5,8,20,.78); z-index: 100; display: grid; place-items: center; padding: 16px; overflow-y: auto; }
     .modal-card { width: min(760px, 100%); background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; max-height: 92vh; overflow-y: auto; }
@@ -134,6 +135,11 @@
       .side { position: fixed; left: -260px; width: 240px; z-index: 80; transition: left .2s; }
       .side.is-open { left: 0; }
       .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .topbar { padding: 10px 12px; gap: 8px; }
+      .topbar > div { flex-wrap: wrap; gap: 6px !important; }
+      .content { padding: 12px; }
     }
   </style>
 </head>
@@ -157,6 +163,18 @@
       modal: null,
       mobileNavOpen: false,
       dealsView: "kanban",
+      filters: {
+        leads: { q: "", unassigned: false, status: "", priority: "", page: 1, per_page: 25 },
+        customers: { q: "", page: 1, per_page: 25 },
+        deals: { q: "", stage: "", page: 1, per_page: 25 },
+        inventory: { q: "", status: "", page: 1, per_page: 25 },
+        quotes: { q: "", status: "", page: 1, per_page: 25 },
+        orders: { q: "", status: "", page: 1, per_page: 25 },
+        invoices: { q: "", type: "", page: 1, per_page: 25 },
+        payments: { q: "", status: "", page: 1, per_page: 25 },
+        shipments: { q: "", status: "", page: 1, per_page: 25 },
+        audit: { q: "", actor_id: "", action: "", entity_type: "", date_from: "", date_to: "", page: 1, per_page: 50 }
+      },
       data: {}
     };
 
@@ -184,6 +202,57 @@
       return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
       });
+    }
+
+    function arr(v) {
+      return Array.isArray(v) ? v : [];
+    }
+
+    function fmtDate(v, withTime) {
+      if (!v) return "—";
+      var s = String(v).replace("T", " ");
+      return withTime ? s.slice(0, 16) : s.slice(0, 10);
+    }
+
+    function fmtUsd(v) {
+      var n = Number(v);
+      if (isNaN(n)) return "0.00";
+      return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function filterAndPaginate(items, f, fields, extraPred) {
+      items = arr(items);
+      var q = (f.q || "").trim().toLowerCase();
+      var matched = items.filter(function (item) {
+        if (extraPred && !extraPred(item)) return false;
+        if (!q) return true;
+        return fields.some(function (k) {
+          return String(item[k] == null ? "" : item[k]).toLowerCase().indexOf(q) !== -1;
+        });
+      });
+      var perPage = f.per_page || 25;
+      var pages = Math.max(1, Math.ceil(matched.length / perPage));
+      var page = Math.min(Math.max(1, f.page || 1), pages);
+      f.page = page;
+      var start = (page - 1) * perPage;
+      return {
+        items: matched.slice(start, start + perPage),
+        total: matched.length,
+        allTotal: items.length,
+        page: page,
+        pages: pages
+      };
+    }
+
+    function renderPager(modKey, page, pages, total) {
+      if (pages <= 1) return "";
+      return `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12.5px;color:var(--muted);">
+        <span>Showing page ${page} of ${pages} (${total} matching records)</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn--sm mod-page" data-mod="${modKey}" data-page="${page - 1}" ${page <= 1 ? "disabled" : ""}>← Prev</button>
+          <button class="btn btn--sm mod-page" data-mod="${modKey}" data-page="${page + 1}" ${page >= pages ? "disabled" : ""}>Next →</button>
+        </div>
+      </div>`;
     }
 
     function can(perm) {
@@ -279,15 +348,34 @@
         if (r === "/crm") {
           S.data.dash = await api("/api/crm/dashboard");
         } else if (r === "/crm/leads") {
-          var q = S.data.leadQuery || "";
-          S.data.leads = await api("/api/crm/leads" + (q ? "?" + q : ""));
+          var lf = S.filters.leads;
+          var lp = new URLSearchParams();
+          if (lf.q && lf.q.trim()) lp.set("q", lf.q.trim());
+          if (lf.unassigned) lp.set("unassigned", "1");
+          if (lf.status) lp.set("status", lf.status);
+          if (lf.priority) lp.set("priority", lf.priority);
+          lp.set("page", String(lf.page || 1));
+          lp.set("per_page", String(lf.per_page || 25));
+          S.data.leads = await api("/api/crm/leads?" + lp.toString());
           if (can("staff.view")) S.data.staff = await api("/api/crm/staff");
         } else if (r === "/crm/customers") {
           S.data.customers = await api("/api/crm/customers");
         } else if (r.indexOf("/crm/customers/") === 0) {
-          var cid = r.split("/")[3];
-          S.data.customerProfile = await api("/api/crm/customers/" + encodeURIComponent(cid));
-          S.data.commTemplates = (await api("/api/crm/comm-templates")).templates || [];
+          var cid = r.split("/")[3] || "";
+          S.data.customerProfile = null;
+          S.data.profileError = null;
+          try {
+            var prof = await api("/api/crm/customers/" + encodeURIComponent(cid));
+            if (!prof || typeof prof !== "object" || !prof.customer || !prof.customer.id) {
+              throw new Error("Invalid customer profile response received from server.");
+            }
+            S.data.customerProfile = prof;
+            if (can("comms.view")) {
+              try { S.data.commTemplates = (await api("/api/crm/comm-templates")).templates || []; } catch (_) { S.data.commTemplates = []; }
+            }
+          } catch (pe) {
+            S.data.profileError = { status: pe.status || 0, message: pe.message || "Failed to load customer profile." };
+          }
         } else if (r === "/crm/deals") {
           S.data.deals = await api("/api/crm/deals");
           S.data.customers = await api("/api/crm/customers");
@@ -332,7 +420,17 @@
         } else if (r === "/crm/settings") {
           S.data.settings = await api("/api/crm/settings");
         } else if (r === "/crm/audit") {
-          S.data.audit = await api("/api/crm/audit");
+          var af = S.filters.audit;
+          var ap = new URLSearchParams();
+          if (af.q && af.q.trim()) ap.set("q", af.q.trim());
+          if (af.actor_id) ap.set("actor_id", af.actor_id);
+          if (af.action) ap.set("action", af.action);
+          if (af.entity_type) ap.set("entity_type", af.entity_type);
+          if (af.date_from) ap.set("date_from", af.date_from);
+          if (af.date_to) ap.set("date_to", af.date_to);
+          ap.set("limit", String(af.per_page || 50));
+          ap.set("offset", String(((af.page || 1) - 1) * (af.per_page || 50)));
+          S.data.audit = await api("/api/crm/audit?" + ap.toString());
         } else if (r === "/crm/migration") {
           S.data.backups = await api("/api/crm/backups");
         }
@@ -414,6 +512,17 @@
         return `<button class="nav-btn ${active ? "is-on" : ""}" data-nav="${esc(n.path)}"><span>${esc(n.label)}</span></button>`;
       }).join("");
 
+      var bodyHtml = "";
+      if (S.loading) {
+        bodyHtml = `<div class="card">Loading...</div>`;
+      } else {
+        try {
+          bodyHtml = renderRouteView(curPath);
+        } catch (renderErr) {
+          bodyHtml = `<div class="card"><div class="alert alert--err"><b>Display Error:</b> ${esc(renderErr && renderErr.message ? renderErr.message : "Failed to render view.")}</div><button class="btn btn--gold" id="btn-retry">Retry</button> <button class="btn" data-nav="/crm/">Dashboard</button></div>`;
+        }
+      }
+
       return `
         <div class="shell">
           <aside class="side ${S.mobileNavOpen ? "is-open" : ""}">
@@ -442,7 +551,7 @@
             </header>
             <main class="content">
               ${S.error ? `<div class="alert alert--err">${esc(S.error)} <button class="btn btn--sm" id="btn-retry">Retry</button></div>` : ""}
-              ${S.loading ? `<div class="card">Loading...</div>` : renderRouteView(curPath)}
+              ${bodyHtml}
             </main>
           </div>
         </div>
@@ -502,28 +611,52 @@
     }
 
     function viewLeads() {
-      var res = S.data.leads || { items: [], total: 0 };
+      var res = S.data.leads || { items: [], total: 0, page: 1, per_page: 25 };
+      var items = arr(res.items);
       var staff = (S.data.staff && S.data.staff.items) || [];
+      var lf = S.filters.leads;
+      var hasFilter = !!(lf.q || lf.unassigned || lf.status || lf.priority);
+      var pages = Math.max(1, Math.ceil((res.total || 0) / (res.per_page || 25)));
+      var conv = S.data.conversionSuccess;
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <h2>Lead Inbox (${esc(res.total)})</h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input class="inp" id="lead-q" placeholder="Search name, ref, stock, country..." style="width:240px;" />
+          <h2>Lead Inbox (${esc(res.total || 0)} matching)</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input class="inp" id="lead-q" value="${esc(lf.q || "")}" placeholder="Search name, ref, stock, country..." style="width:230px;" />
+            <select class="inp" id="lead-filter-status" style="width:130px;">
+              <option value="">All Statuses</option>
+              ${["New","Contacted","Qualified","Converted","Closed","Duplicate"].map(function (st) { return `<option value="${st}" ${lf.status === st ? "selected" : ""}>${st}</option>`; }).join("")}
+            </select>
+            <select class="inp" id="lead-filter-prio" style="width:120px;">
+              <option value="">All Priorities</option>
+              ${["Hot","Warm","Cold"].map(function (p) { return `<option value="${p}" ${lf.priority === p ? "selected" : ""}>${p}</option>`; }).join("")}
+            </select>
             <button class="btn" id="btn-lead-search">Search</button>
-            <button class="btn" id="btn-lead-unassigned">Unassigned Queue</button>
+            <button class="btn ${lf.unassigned ? "btn--gold" : ""}" id="btn-lead-unassigned">Unassigned Queue</button>
+            ${hasFilter ? `<button class="btn" id="btn-lead-clear">Clear Search</button>` : ""}
             ${can("leads.manage") ? `<button class="btn btn--gold" id="btn-new-lead">+ Manual Lead</button>` : ""}
           </div>
         </div>
+        ${hasFilter ? `<div class="alert alert--info" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>Active filter: ${lf.q ? `Query "<b>${esc(lf.q)}</b>" ` : ""}${lf.unassigned ? `<span class="pill pill--gold">Unassigned Only</span> ` : ""}${lf.status ? `<span class="pill">${esc(lf.status)}</span> ` : ""}${lf.priority ? `<span class="pill">${esc(lf.priority)}</span> ` : ""} · <b>${esc(res.total || 0)}</b> matching record(s)</span>
+          <button class="btn btn--sm" id="btn-lead-clear-banner">Clear Filters</button>
+        </div>` : ""}
+        ${conv ? `<div class="alert alert--ok" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>Lead converted to <b>${esc(conv.deal_no)}</b> for <b>${esc(conv.customer_name || conv.customer_code || conv.customer_id)}</b>.</span>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn--sm btn--gold" data-nav="/crm/customers/${esc(conv.customer_id)}">Open Customer Profile</button>
+            <button class="btn btn--sm" data-nav="/crm/deals">View Deals</button>
+          </div>
+        </div>` : ""}
         <div class="card tbl-wrap">
           <table>
             <thead><tr><th>Ref / Source</th><th>Customer</th><th>Vehicle / Stock</th><th>Port &amp; Terms</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Actions</th></tr></thead>
             <tbody>
-              ${res.items.length ? res.items.map(function (l) {
-                var pClass = l.priority === "Hot" ? "pill--err" : (l.priority === "Warm" ? "pill--gold" : "pill--info");
+              ${items.length ? items.map(function (l) {
                 return `<tr>
-                  <td><b>${esc(l.ref_no)}</b><br><span class="pill">${esc(l.source)}</span><br><small style="color:var(--muted)">${esc((l.created_at || "").slice(0, 16).replace("T", " "))}</small></td>
-                  <td><b>${esc(l.customer_name)}</b><br><small>${esc(l.email)} · ${esc(l.phone)}</small><br><small style="color:var(--muted)">${esc(l.country)}</small>${l.matched_customer_id && !l.customer_id ? `<br><span class="pill pill--warn">Matched: ${esc(l.customer_code || l.matched_customer_id)}</span>` : ""}</td>
-                  <td>${esc(l.vehicle_label)}<br><small style="color:var(--muted)">Qty: ${esc(l.desired_quantity)}</small></td>
+                  <td><b>${esc(l.ref_no)}</b><br><span class="pill">${esc(l.source)}</span><br><small style="color:var(--muted)">${esc(fmtDate(l.created_at, true))}</small></td>
+                  <td><b>${esc(l.customer_name)}</b><br><small>${esc(l.email || "—")} · ${esc(l.phone || "—")}</small><br><small style="color:var(--muted)">${esc(l.country || "—")}</small>${l.matched_customer_id && !l.customer_id ? `<br><span class="pill pill--warn">Matched: ${esc(l.customer_code || l.matched_customer_id)}</span>` : ""}</td>
+                  <td>${esc(l.vehicle_label)}<br><small style="color:var(--muted)">Qty: ${esc(l.desired_quantity || 1)}</small></td>
                   <td>${esc(l.port || "TBD")}<br><span class="pill">${esc(l.trade_terms || "FOB")}</span></td>
                   <td>
                     <select class="inp lead-prio" data-id="${esc(l.id)}" style="min-height:30px;width:95px;">
@@ -547,72 +680,127 @@
                     ${l.status !== "Converted" ? `<button class="btn btn--gold btn--sm lead-convert" data-id="${esc(l.id)}">Convert → Deal</button>` : `<button class="btn btn--sm" data-nav="/crm/customers/${esc(l.customer_id)}">View Buyer</button>`}
                   </td>
                 </tr>`;
-              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No leads found.</td></tr>`}
+              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">${hasFilter ? "No leads match your current search or filter." : "No leads found."}</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("leads", lf.page || 1, pages, res.total || 0)}
         </div>
       `;
     }
 
     function viewCustomers() {
-      var items = (S.data.customers && S.data.customers.items) || [];
+      var allItems = (S.data.customers && S.data.customers.items) || [];
+      var cf = S.filters.customers;
+      var pg = filterAndPaginate(allItems, cf, ["customer_code", "name", "company_name", "email", "phone", "country", "default_port"]);
+      var hasFilter = !!(cf.q && cf.q.trim());
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-          <h2>Customers &amp; Importers (${items.length})</h2>
-          ${can("customers.manage") ? `<button class="btn btn--gold" id="btn-new-cust">+ Add Customer</button>` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Customers &amp; Importers (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input class="inp mod-q" data-mod="customers" value="${esc(cf.q || "")}" placeholder="Search code, name, email, country..." style="width:240px;" />
+            <button class="btn mod-search" data-mod="customers">Search</button>
+            ${hasFilter ? `<button class="btn mod-clear" data-mod="customers">Clear</button>` : ""}
+            ${can("customers.manage") ? `<button class="btn btn--gold" id="btn-new-cust">+ Add Customer</button>` : ""}
+          </div>
         </div>
         <div class="card tbl-wrap">
           <table>
             <thead><tr><th>Code</th><th>Name / Company</th><th>Type</th><th>Contact</th><th>Country / Port</th><th>Deals / Orders</th><th>Action</th></tr></thead>
             <tbody>
-              ${items.length ? items.map(function (c) {
+              ${pg.items.length ? pg.items.map(function (c) {
                 return `<tr>
                   <td><b>${esc(c.customer_code)}</b></td>
-                  <td><b>${esc(c.name)}</b><br><small style="color:var(--muted)">${esc(c.company_name)}</small></td>
+                  <td><b>${esc(c.name)}</b><br><small style="color:var(--muted)">${esc(c.company_name || "—")}</small></td>
                   <td><span class="pill">${esc(c.customer_type)}</span></td>
-                  <td>${esc(c.email)}<br><small>${esc(c.phone)}</small></td>
-                  <td>${esc(c.country)}<br><small style="color:var(--muted)">${esc(c.default_port)}</small></td>
-                  <td>${esc(c.deal_count)} deals · ${esc(c.order_count)} orders</td>
+                  <td>${esc(c.email || "—")}<br><small>${esc(c.phone || "—")}</small></td>
+                  <td>${esc(c.country || "—")}<br><small style="color:var(--muted)">${esc(c.default_port || "—")}</small></td>
+                  <td>${esc(c.deal_count || 0)} deals · ${esc(c.order_count || 0)} orders</td>
                   <td><button class="btn btn--sm" data-nav="/crm/customers/${esc(c.id)}">Open Profile</button></td>
                 </tr>`;
-              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No customers yet.</td></tr>`}
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">${hasFilter ? "No customers match your search." : "No customers yet."}</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("customers", pg.page, pg.pages, pg.total)}
         </div>
       `;
     }
 
     function viewCustomerProfile() {
+      var perr = S.data.profileError;
+      if (perr) {
+        return `
+          <div class="card">
+            <button class="btn btn--sm" data-nav="/crm/customers">← Back to Customers</button>
+            <div class="alert alert--err" style="margin-top:12px;">
+              <b>Unable to Load Customer Profile${perr.status ? " (HTTP " + esc(perr.status) + ")" : ""}:</b> ${esc(perr.message || "Unknown error.")}
+            </div>
+            <button class="btn btn--gold" id="btn-retry-profile">Retry Loading Profile</button>
+          </div>
+        `;
+      }
       var p = S.data.customerProfile;
-      if (!p) return `<div class="card">Customer not found.</div>`;
+      if (!p || !p.customer) {
+        return `
+          <div class="card">
+            <button class="btn btn--sm" data-nav="/crm/customers">← Back to Customers</button>
+            <div class="alert alert--err" style="margin-top:12px;">Customer record not found or unavailable.</div>
+            <button class="btn btn--gold" id="btn-retry-profile">Retry</button>
+          </div>
+        `;
+      }
       var c = p.customer;
+      var contacts = arr(p.contacts);
+      var deals = arr(p.deals);
+      var communications = arr(p.communications);
+      var inquiries = arr(p.inquiries);
+      var tasks = arr(p.tasks);
+      var quotes = arr(p.quotes);
+      var orders = arr(p.orders);
+      var invoices = arr(p.invoices);
+      var payments = arr(p.payments);
+      var shipments = arr(p.shipments);
+      var documents = arr(p.documents);
+
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <div>
             <button class="btn btn--sm" data-nav="/crm/customers">← Customers</button>
-            <h2 style="margin-top:8px;">${esc(c.name)} <span class="pill pill--gold">${esc(c.customer_code)}</span> <span class="pill">${esc(c.customer_type)}</span></h2>
-            <p style="color:var(--muted);margin:0;">${esc(c.company_name)} · ${esc(c.email)} · ${esc(c.phone)} · ${esc(c.country)} (${esc(c.default_port)})</p>
+            <h2 style="margin-top:8px;">${esc(c.name)} <span class="pill pill--gold">${esc(c.customer_code)}</span> <span class="pill">${esc(c.customer_type || "Individual")}</span></h2>
+            <p style="color:var(--muted);margin:0;">${esc(c.company_name || "—")} · ${esc(c.email || "No email")} · ${esc(c.phone || "No phone")} · ${esc(c.country || "—")} (${esc(c.default_port || "TBD")})</p>
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${can("deals.manage") ? `<button class="btn btn--gold" id="btn-cust-new-deal" data-cid="${esc(c.id)}">+ New Deal</button>` : ""}
             ${can("comms.manage") ? `<button class="btn" id="btn-cust-comm" data-cid="${esc(c.id)}">+ Log / Template Message</button>` : ""}
           </div>
         </div>
+        <div class="card">
+          <h3>Customer Details &amp; Contacts (${contacts.length})</h3>
+          <div class="grid-4" style="font-size:13px;">
+            <div><span style="color:var(--muted);">Language:</span><br><b>${esc(c.language || "English")}</b></div>
+            <div><span style="color:var(--muted);">Address:</span><br><b>${esc(c.address || "—")}</b></div>
+            <div><span style="color:var(--muted);">Preferences:</span><br><b>${esc(c.preferences || "—")}</b></div>
+            <div><span style="color:var(--muted);">Created:</span><br><b>${esc(fmtDate(c.created_at, true))}</b></div>
+          </div>
+          ${c.notes ? `<p style="margin:10px 0 0;color:var(--muted);font-size:13px;"><b>Notes:</b> ${esc(c.notes)}</p>` : ""}
+          ${contacts.length ? `<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">${contacts.map(function (ct) {
+            return `<div style="font-size:12.5px;padding:3px 0;"><b>${esc(ct.name)}</b> ${ct.role_title ? "(" + esc(ct.role_title) + ")" : ""} · ${esc(ct.email || "—")} · ${esc(ct.phone || "—")} ${ct.is_primary ? '<span class="pill pill--gold">Primary</span>' : ""}</div>`;
+          }).join("")}</div>` : ""}
+        </div>
         <div class="grid-2">
           <div class="card">
-            <h3>Deals (${p.deals.length})</h3>
-            ${p.deals.map(function (d) {
-              return `<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;">
-                <div><b>${esc(d.deal_no)}</b> · ${esc(d.title)}<br><small style="color:var(--muted)">Stage: ${esc(d.stage)} · USD ${esc(d.expected_value_usd)}</small></div>
+            <h3>Deals (${deals.length})</h3>
+            ${deals.map(function (d) {
+              return `<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;">
+                <div><b>${esc(d.deal_no)}</b> · ${esc(d.title)}<br><small style="color:var(--muted)">Stage: ${esc(d.stage)} · USD ${esc(fmtUsd(d.expected_value_usd))} · ${esc(fmtDate(d.created_at, false))}</small></div>
                 <span class="pill pill--gold">${esc(d.stage)}</span>
               </div>`;
             }).join("") || '<p style="color:var(--muted);">No deals yet.</p>'}
           </div>
           <div class="card">
-            <h3>Communications &amp; Timeline (${p.comms.length})</h3>
-            ${p.comms.map(function (m) {
+            <h3>Communications &amp; Timeline (${communications.length})</h3>
+            ${communications.map(function (m) {
               return `<div style="padding:8px 0;border-bottom:1px solid var(--border);">
-                <span class="pill">${esc(m.channel)}</span> <span class="pill pill--info">${esc(m.status)}</span> <small style="color:var(--muted)">${esc((m.created_at || "").slice(0,16))} by ${esc(m.staff_name)}</small>
+                <span class="pill">${esc(m.channel)}</span> <span class="pill pill--info">${esc(m.status)}</span> <small style="color:var(--muted)">${esc(fmtDate(m.created_at, true))} by ${esc(m.staff_name || "Staff")}</small>
                 <div style="margin-top:4px;">${esc(m.body)}</div>
               </div>`;
             }).join("") || '<p style="color:var(--muted);">No communications logged.</p>'}
@@ -620,14 +808,42 @@
         </div>
         <div class="grid-2">
           <div class="card">
-            <h3>Orders &amp; Shipments</h3>
-            ${p.orders.map(function (o) { return `<div><b>${esc(o.order_no)}</b> · ${esc(o.trade_terms)} · USD ${esc(o.total_usd)} · <span class="pill">${esc(o.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No orders.</p>'}
-            ${p.shipments.map(function (s) { return `<div style="margin-top:6px;">🚢 <b>${esc(s.shipment_ref)}</b> · ${esc(s.status)} · DHL: ${esc(s.dhl_tracking || "—")}</div>`; }).join("")}
+            <h3>Inquiries (${inquiries.length}) &amp; Tasks (${tasks.length})</h3>
+            ${inquiries.map(function (i) {
+              return `<div style="padding:4px 0;"><b>${esc(i.ref_no)}</b> · ${esc(i.vehicle_label || "General")} · <span class="pill">${esc(i.status)}</span> <small style="color:var(--muted)">${esc(fmtDate(i.created_at, false))}</small></div>`;
+            }).join("") || '<p style="color:var(--muted);">No inquiries linked.</p>'}
+            ${tasks.map(function (t) {
+              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">✅ <b>${esc(t.title)}</b> · Due ${esc(fmtDate(t.due_at, true))} <span class="pill">${esc(t.status)}</span></div>`;
+            }).join("")}
           </div>
           <div class="card">
-            <h3>Inquiries (${p.inquiries.length}) &amp; Tasks (${p.tasks.length})</h3>
-            ${p.inquiries.map(function (i) { return `<div><b>${esc(i.ref_no)}</b> · ${esc(i.vehicle_label)} · <span class="pill">${esc(i.status)}</span></div>`; }).join("")}
-            ${p.tasks.map(function (t) { return `<div style="margin-top:6px;">✅ <b>${esc(t.title)}</b> · Due ${esc(t.due_at.slice(0,16))} (${esc(t.status)})</div>`; }).join("")}
+            <h3>Quotations (${quotes.length}) &amp; Orders (${orders.length})</h3>
+            ${quotes.map(function (q) {
+              return `<div style="padding:4px 0;"><b>${esc(q.quote_no)}</b> v${esc(q.version)} · ${esc(q.trade_terms)} · USD ${esc(fmtUsd(q.total_usd))} · <span class="pill">${esc(q.status)}</span></div>`;
+            }).join("") || '<p style="color:var(--muted);">No quotations yet.</p>'}
+            ${orders.map(function (o) {
+              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);"><b>${esc(o.order_no)}</b> · ${esc(o.trade_terms)} · USD ${esc(fmtUsd(o.total_usd))} · <span class="pill pill--gold">${esc(o.status)}</span></div>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Invoices (${invoices.length}) &amp; Payments (${payments.length})</h3>
+            ${invoices.map(function (inv) {
+              return `<div style="padding:4px 0;"><b>${esc(inv.invoice_no)}</b> (${esc(inv.invoice_type)}) · USD ${esc(fmtUsd(inv.total_usd))} · Paid USD ${esc(fmtUsd(inv.paid_usd))} · <span class="pill">${esc(inv.status)}</span></div>`;
+            }).join("") || '<p style="color:var(--muted);">No invoices yet.</p>'}
+            ${payments.map(function (pm) {
+              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);"><b>${esc(pm.payment_ref)}</b> · USD ${esc(fmtUsd(pm.amount_usd))} · ${esc(fmtDate(pm.received_date, false))} · <span class="pill">${esc(pm.status)}</span></div>`;
+            }).join("")}
+          </div>
+          <div class="card">
+            <h3>Shipments (${shipments.length}) &amp; Documents (${documents.length})</h3>
+            ${shipments.map(function (s) {
+              return `<div style="padding:4px 0;">🚢 <b>${esc(s.shipment_ref)}</b> · ${esc(s.status)} · B/L: ${esc(s.bl_no || "—")} · DHL: ${esc(s.dhl_tracking || "—")}</div>`;
+            }).join("") || '<p style="color:var(--muted);">No shipments yet.</p>'}
+            ${documents.map(function (doc) {
+              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">📄 <b>${esc(doc.title || doc.file_name)}</b> (${esc(doc.doc_type)}) · ${esc(fmtDate(doc.created_at, false))}</div>`;
+            }).join("")}
           </div>
         </div>
       `;
@@ -636,10 +852,30 @@
     function viewDeals() {
       var res = S.data.deals || { items: [], stages: [] };
       var stages = res.stages || [];
+      var df = S.filters.deals;
+      var hasFilter = !!(df.q || df.stage);
+      var filteredAll = arr(res.items).filter(function (d) {
+        if (df.stage && d.stage !== df.stage) return false;
+        if (df.q && df.q.trim()) {
+          var q = df.q.trim().toLowerCase();
+          return [d.deal_no, d.title, d.customer_name, d.destination_port, d.trade_terms].some(function (v) { return String(v || "").toLowerCase().indexOf(q) !== -1; });
+        }
+        return true;
+      });
+      var pg = filterAndPaginate(res.items, df, ["deal_no", "title", "customer_name", "destination_port", "trade_terms"], function (d) {
+        return !df.stage || d.stage === df.stage;
+      });
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <h2>Deals Pipeline (${res.items.length})</h2>
-          <div style="display:flex;gap:8px;">
+          <h2>Deals Pipeline (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input class="inp mod-q" data-mod="deals" value="${esc(df.q || "")}" placeholder="Search deal no, title, customer..." style="width:210px;" />
+            <select class="inp mod-sel" data-mod="deals" data-key="stage" style="width:150px;">
+              <option value="">All Stages</option>
+              ${stages.map(function (st) { return `<option value="${esc(st)}" ${df.stage === st ? "selected" : ""}>${esc(st)}</option>`; }).join("")}
+            </select>
+            <button class="btn mod-search" data-mod="deals">Search</button>
+            ${hasFilter ? `<button class="btn mod-clear" data-mod="deals">Clear</button>` : ""}
             <button class="btn ${S.dealsView === "kanban" ? "btn--gold" : ""}" id="btn-deals-kanban">Kanban</button>
             <button class="btn ${S.dealsView === "list" ? "btn--gold" : ""}" id="btn-deals-list">List</button>
             ${can("deals.manage") ? `<button class="btn btn--gold" id="btn-new-deal">+ New Deal</button>` : ""}
@@ -648,14 +884,14 @@
         ${S.dealsView === "kanban" ? `
           <div class="kanban">
             ${stages.map(function (st) {
-              var cols = res.items.filter(function (d) { return d.stage === st; });
+              var cols = filteredAll.filter(function (d) { return d.stage === st; });
               return `<div class="k-col">
                 <div class="k-col__hd"><span>${esc(st)}</span><span>${cols.length}</span></div>
                 ${cols.map(function (d) {
                   return `<div class="k-card">
                     <b>${esc(d.deal_no)}</b>
                     <div style="font-size:13px;margin:2px 0;">${esc(d.title)}</div>
-                    <small style="color:var(--muted)">${esc(d.customer_name)} · USD ${esc(d.expected_value_usd)}</small>
+                    <small style="color:var(--muted)">${esc(d.customer_name)} · USD ${esc(fmtUsd(d.expected_value_usd))}</small>
                     <div style="margin-top:8px;">
                       <select class="inp deal-stage-sel" data-id="${esc(d.id)}" style="min-height:28px;font-size:12px;">
                         ${stages.map(function (s2) { return `<option ${d.stage === s2 ? "selected" : ""}>${esc(s2)}</option>`; }).join("")}
@@ -671,12 +907,12 @@
             <table>
               <thead><tr><th>Deal No</th><th>Title</th><th>Customer</th><th>Value</th><th>Terms / Port</th><th>Stage</th><th>Change Stage</th></tr></thead>
               <tbody>
-                ${res.items.map(function (d) {
+                ${pg.items.length ? pg.items.map(function (d) {
                   return `<tr>
                     <td><b>${esc(d.deal_no)}</b></td>
                     <td>${esc(d.title)}</td>
                     <td><a href="#" data-nav="/crm/customers/${esc(d.customer_id)}">${esc(d.customer_name)}</a></td>
-                    <td>USD ${esc(d.expected_value_usd)}</td>
+                    <td>USD ${esc(fmtUsd(d.expected_value_usd))}</td>
                     <td>${esc(d.trade_terms)} · ${esc(d.destination_port)}</td>
                     <td><span class="pill pill--gold">${esc(d.stage)}</span></td>
                     <td>
@@ -685,9 +921,10 @@
                       </select>
                     </td>
                   </tr>`;
-                }).join("")}
+                }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">No deals match your search.</td></tr>`}
               </tbody>
             </table>
+            ${renderPager("deals", pg.page, pg.pages, pg.total)}
           </div>
         `}
       `;
@@ -715,8 +952,8 @@
                 return `<tr>
                   <td><b>${esc(t.title)}</b><br><small style="color:var(--muted)">${esc(t.description)}</small></td>
                   <td>${esc(t.customer_name || "—")} ${t.deal_no ? "· " + esc(t.deal_no) : ""}</td>
-                  <td>${esc(t.assigned_to_name)}</td>
-                  <td>${esc(t.due_at.replace("T", " ").slice(0, 16))}</td>
+                  <td>${esc(t.assigned_to_name || "—")}</td>
+                  <td>${esc(fmtDate(t.due_at, true))}</td>
                   <td><span class="pill">${esc(t.priority)}</span></td>
                   <td><span class="pill ${t.status === "Completed" ? "pill--ok" : "pill--warn"}">${esc(t.status)}</span></td>
                   <td>${t.status === "Open" ? `<button class="btn btn--ok btn--sm task-done" data-id="${esc(t.id)}">Complete</button>` : esc(t.completion_notes || "Done")}</td>
@@ -729,34 +966,49 @@
     }
 
     function viewInventory() {
-      var items = (S.data.inventory && S.data.inventory.items) || [];
+      var allItems = (S.data.inventory && S.data.inventory.items) || [];
+      var ivf = S.filters.inventory;
+      var hasFilter = !!(ivf.q || ivf.status);
+      var pg = filterAndPaginate(allItems, ivf, ["stock_id", "chassis_no", "make", "model", "year", "yard_location", "origin", "status"], function (i) {
+        return !ivf.status || i.status === ivf.status;
+      });
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <h2>Unified Inventory &amp; Holds (${items.length})</h2>
-          ${can("inventory.manage") ? `<button class="btn btn--gold" id="btn-new-inv">+ Add Vehicle</button>` : ""}
+          <h2>Unified Inventory &amp; Holds (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input class="inp mod-q" data-mod="inventory" value="${esc(ivf.q || "")}" placeholder="Search stock ID, make, model, chassis..." style="width:220px;" />
+            <select class="inp mod-sel" data-mod="inventory" data-key="status" style="width:140px;">
+              <option value="">All Statuses</option>
+              ${["Available","New Arrival","On Hold","Reserved","Sold"].map(function (st) { return `<option value="${st}" ${ivf.status === st ? "selected" : ""}>${st}</option>`; }).join("")}
+            </select>
+            <button class="btn mod-search" data-mod="inventory">Search</button>
+            ${hasFilter ? `<button class="btn mod-clear" data-mod="inventory">Clear</button>` : ""}
+            ${can("inventory.manage") ? `<button class="btn btn--gold" id="btn-new-inv">+ Add Vehicle</button>` : ""}
+          </div>
         </div>
         <div class="card tbl-wrap">
           <table>
             <thead><tr><th>Photo</th><th>Stock ID</th><th>Vehicle</th><th>Yard / Origin</th><th>Status / Hold</th><th>Pricing</th><th>Actions</th></tr></thead>
             <tbody>
-              ${items.map(function (i) {
+              ${pg.items.length ? pg.items.map(function (i) {
                 var stClass = i.status === "Sold" ? "pill--err" : (i.status === "Reserved" || i.status === "On Hold" ? "pill--warn" : "pill--ok");
                 return `<tr>
                   <td><img src="/${esc(i.image)}" style="width:68px;height:48px;object-fit:cover;border-radius:6px;" onerror="this.src='/hero.jpg'" /></td>
                   <td><b>${esc(i.stock_id)}</b><br><small style="color:var(--muted)">${esc(i.chassis_no)}</small></td>
                   <td><b>${esc(i.year)} ${esc(i.make)} ${esc(i.model)}</b><br><small style="color:var(--muted)">${esc(i.mileage)} · ${esc(i.engine)} · ${esc(i.steering)}</small></td>
                   <td>${esc(i.yard_location)}<br><small>${esc(i.origin)}</small></td>
-                  <td><span class="pill ${stClass}">${esc(i.status)}</span>${i.active_hold_id ? `<br><small style="color:var(--warn)">Hold: ${esc(i.active_hold_customer_name || i.active_hold_staff_name)} until ${esc((i.active_hold_expires_at || "").slice(0,16))}</small>` : ""}</td>
-                  <td>USD ${esc(i.sale_price_usd)}${i.purchase_cost_jpy !== undefined ? `<br><small style="color:var(--muted)">Cost: JPY ${esc(i.purchase_cost_jpy)}</small>` : ""}</td>
+                  <td><span class="pill ${stClass}">${esc(i.status)}</span>${i.active_hold_id ? `<br><small style="color:var(--warn)">Hold: ${esc(i.active_hold_customer_name || i.active_hold_staff_name)} until ${esc(fmtDate(i.active_hold_expires_at, true))}</small>` : ""}</td>
+                  <td>USD ${esc(fmtUsd(i.sale_price_usd))}${i.purchase_cost_jpy !== undefined ? `<br><small style="color:var(--muted)">Cost: JPY ${esc(i.purchase_cost_jpy)}</small>` : ""}</td>
                   <td style="display:flex;gap:6px;flex-wrap:wrap;">
                     ${can("inventory.hold") && (i.status === "Available" || i.status === "New Arrival") ? `<button class="btn btn--sm inv-hold" data-id="${esc(i.id)}">Hold / Reserve</button>` : ""}
                     ${can("inventory.hold") && i.active_hold_id ? `<button class="btn btn--warn btn--sm inv-release" data-hid="${esc(i.active_hold_id)}">Release</button>` : ""}
                     ${can("inventory.manage") ? `<button class="btn btn--sm inv-edit" data-id="${esc(i.id)}">Edit</button>` : ""}
                   </td>
                 </tr>`;
-              }).join("")}
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">No inventory units match your search.</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("inventory", pg.page, pg.pages, pg.total)}
         </div>
       `;
     }
@@ -789,28 +1041,44 @@
     }
 
     function viewQuotes() {
-      var quotes = (S.data.quotes && S.data.quotes.items) || [];
+      var allQuotes = (S.data.quotes && S.data.quotes.items) || [];
       var rates = (S.data.freight && S.data.freight.items) || [];
+      var qf = S.filters.quotes;
+      var hasFilter = !!(qf.q || qf.status);
+      var pg = filterAndPaginate(allQuotes, qf, ["quote_no", "customer_name", "loading_port", "destination_port", "trade_terms", "shipping_method"], function (q) {
+        return !qf.status || q.status === qf.status;
+      });
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <h2>Quotations &amp; Freight Rates</h2>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${can("quotes.manage") ? `<button class="btn" id="btn-new-rate">+ Freight Rate</button><button class="btn btn--gold" id="btn-new-quote">+ Create Quote</button>` : ""}
           </div>
         </div>
         <div class="card tbl-wrap">
-          <h3>Quotations (${quotes.length})</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;">Quotations (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <input class="inp mod-q" data-mod="quotes" value="${esc(qf.q || "")}" placeholder="Search quote no, customer, port..." style="width:210px;" />
+              <select class="inp mod-sel" data-mod="quotes" data-key="status" style="width:130px;">
+                <option value="">All Statuses</option>
+                ${["Draft","Sent","Accepted","Superseded","Expired"].map(function (st) { return `<option value="${st}" ${qf.status === st ? "selected" : ""}>${st}</option>`; }).join("")}
+              </select>
+              <button class="btn btn--sm mod-search" data-mod="quotes">Search</button>
+              ${hasFilter ? `<button class="btn btn--sm mod-clear" data-mod="quotes">Clear</button>` : ""}
+            </div>
+          </div>
           <table>
             <thead><tr><th>Quote No</th><th>Version</th><th>Customer</th><th>Terms / Route</th><th>Total USD</th><th>Valid Until</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
-              ${quotes.length ? quotes.map(function (q) {
+              ${pg.items.length ? pg.items.map(function (q) {
                 return `<tr>
                   <td><b>${esc(q.quote_no)}</b></td>
                   <td>v${esc(q.version)}</td>
                   <td>${esc(q.customer_name)}</td>
                   <td><span class="pill">${esc(q.trade_terms)}</span> ${esc(q.loading_port)} → ${esc(q.destination_port)} (${esc(q.shipping_method)})</td>
-                  <td><b>USD ${esc(q.total_usd)}</b></td>
-                  <td>${esc(q.valid_until)}</td>
+                  <td><b>USD ${esc(fmtUsd(q.total_usd))}</b></td>
+                  <td>${esc(fmtDate(q.valid_until, false))}</td>
                   <td><span class="pill pill--gold">${esc(q.status)}</span></td>
                   <td style="display:flex;gap:6px;flex-wrap:wrap;">
                     <a class="btn btn--sm" href="/crm/print/quote/${esc(q.id)}" target="_blank">Print / PDF</a>
@@ -818,9 +1086,10 @@
                     ${can("invoices.manage") && q.status !== "Superseded" && q.status !== "Accepted" ? `<button class="btn btn--gold btn--sm q-convert" data-id="${esc(q.id)}">Convert → Order &amp; PI</button>` : ""}
                   </td>
                 </tr>`;
-              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No quotations yet.</td></tr>`}
+              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">${hasFilter ? "No quotations match your search." : "No quotations yet."}</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("quotes", pg.page, pg.pages, pg.total)}
         </div>
         <div class="card tbl-wrap">
           <h3>Active Freight Rates (${rates.length})</h3>
@@ -828,7 +1097,7 @@
             <thead><tr><th>Origin</th><th>Destination</th><th>Method</th><th>Category</th><th>Rate USD</th><th>Valid Window</th></tr></thead>
             <tbody>
               ${rates.length ? rates.map(function (r) {
-                return `<tr><td>${esc(r.origin_port)}</td><td><b>${esc(r.destination_port)}</b></td><td>${esc(r.shipping_method)}</td><td>${esc(r.vehicle_category)}</td><td><b>USD ${esc(r.rate_usd)}</b></td><td>${esc(r.valid_from)} → ${esc(r.valid_until)}</td></tr>`;
+                return `<tr><td>${esc(r.origin_port)}</td><td><b>${esc(r.destination_port)}</b></td><td>${esc(r.shipping_method)}</td><td>${esc(r.vehicle_category)}</td><td><b>USD ${esc(fmtUsd(r.rate_usd))}</b></td><td>${esc(fmtDate(r.valid_from, false))} → ${esc(fmtDate(r.valid_until, false))}</td></tr>`;
               }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No freight rates configured (missing rates require manual review).</td></tr>`}
             </tbody>
           </table>
@@ -837,55 +1106,80 @@
     }
 
     function viewOrders() {
-      var orders = (S.data.orders && S.data.orders.items) || [];
-      var invs = (S.data.invoices && S.data.invoices.items) || [];
+      var allOrders = (S.data.orders && S.data.orders.items) || [];
+      var allInvs = (S.data.invoices && S.data.invoices.items) || [];
+      var of = S.filters.orders;
+      var inf = S.filters.invoices;
+      var opg = filterAndPaginate(allOrders, of, ["order_no", "customer_name", "loading_port", "destination_port", "trade_terms", "status"]);
+      var ipg = filterAndPaginate(allInvs, inf, ["invoice_no", "order_no", "customer_name", "invoice_type", "status"]);
       return `
         <h2>Orders &amp; Invoices</h2>
         <div class="card tbl-wrap">
-          <h3>Orders (${orders.length})</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;">Orders (${opg.total}${of.q ? " of " + opg.allTotal : ""})</h3>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input class="inp mod-q" data-mod="orders" value="${esc(of.q || "")}" placeholder="Search order no, customer, port..." style="width:210px;" />
+              <button class="btn btn--sm mod-search" data-mod="orders">Search</button>
+              ${of.q ? `<button class="btn btn--sm mod-clear" data-mod="orders">Clear</button>` : ""}
+            </div>
+          </div>
           <table>
             <thead><tr><th>Order No</th><th>Customer</th><th>Route &amp; Terms</th><th>Total USD</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              ${orders.length ? orders.map(function (o) {
+              ${opg.items.length ? opg.items.map(function (o) {
                 return `<tr>
                   <td><b>${esc(o.order_no)}</b></td>
                   <td>${esc(o.customer_name)}</td>
                   <td>${esc(o.trade_terms)} · ${esc(o.loading_port)} → ${esc(o.destination_port)}</td>
-                  <td><b>USD ${esc(o.total_usd)}</b></td>
+                  <td><b>USD ${esc(fmtUsd(o.total_usd))}</b></td>
                   <td><span class="pill ${o.needs_review ? "pill--err" : "pill--gold"}">${esc(o.status)}</span>${o.review_reason ? `<br><small style="color:var(--err)">${esc(o.review_reason)}</small>` : ""}</td>
                   <td>${can("invoices.manage") ? `<button class="btn btn--sm ord-ci" data-id="${esc(o.id)}">Issue Commercial Invoice</button>` : ""}</td>
                 </tr>`;
-              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No orders yet.</td></tr>`}
+              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">${of.q ? "No orders match your search." : "No orders yet."}</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("orders", opg.page, opg.pages, opg.total)}
         </div>
         <div class="card tbl-wrap">
-          <h3>Proforma &amp; Commercial Invoices (${invs.length})</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;">Proforma &amp; Commercial Invoices (${ipg.total}${inf.q ? " of " + ipg.allTotal : ""})</h3>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input class="inp mod-q" data-mod="invoices" value="${esc(inf.q || "")}" placeholder="Search invoice no, order, customer..." style="width:210px;" />
+              <button class="btn btn--sm mod-search" data-mod="invoices">Search</button>
+              ${inf.q ? `<button class="btn btn--sm mod-clear" data-mod="invoices">Clear</button>` : ""}
+            </div>
+          </div>
           <table>
             <thead><tr><th>Invoice No</th><th>Type</th><th>Order</th><th>Customer</th><th>Total USD</th><th>Verified Paid</th><th>Status</th><th>Print</th></tr></thead>
             <tbody>
-              ${invs.length ? invs.map(function (i) {
+              ${ipg.items.length ? ipg.items.map(function (i) {
                 return `<tr>
                   <td><b>${esc(i.invoice_no)}</b></td>
                   <td><span class="pill">${esc(i.invoice_type)}</span></td>
                   <td>${esc(i.order_no || "—")}</td>
                   <td>${esc(i.customer_name)}</td>
-                  <td>USD ${esc(i.total_usd)}</td>
-                  <td style="color:var(--ok)">USD ${esc(i.paid_usd)}</td>
+                  <td>USD ${esc(fmtUsd(i.total_usd))}</td>
+                  <td style="color:var(--ok)">USD ${esc(fmtUsd(i.paid_usd))}</td>
                   <td><span class="pill pill--gold">${esc(i.status)}</span></td>
                   <td><a class="btn btn--sm" href="/crm/print/invoice/${esc(i.id)}" target="_blank">Print / PDF</a></td>
                 </tr>`;
-              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No invoices yet.</td></tr>`}
+              }).join("") : `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">${inf.q ? "No invoices match your search." : "No invoices yet."}</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("invoices", ipg.page, ipg.pages, ipg.total)}
         </div>
       `;
     }
 
     function viewFinance() {
-      var pays = (S.data.payments && S.data.payments.items) || [];
+      var allPays = (S.data.payments && S.data.payments.items) || [];
       var exps = (S.data.expenses && S.data.expenses.items) || [];
       var fin = S.data.financial;
+      var pf = S.filters.payments;
+      var hasFilter = !!(pf.q || pf.status);
+      var pg = filterAndPaginate(allPays, pf, ["payment_ref", "invoice_no", "order_no", "customer_name", "status"], function (p) {
+        return !pf.status || p.status === pf.status;
+      });
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <h2>Payments &amp; Management Profit</h2>
@@ -896,34 +1190,46 @@
         </div>
         ${fin ? `
           <div class="card grid-4">
-            <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val">USD ${esc(fin.invoiced_sales_usd)}</div></div>
-            <div><div class="kpi__lbl">Verified Cash Received</div><div class="kpi__val" style="color:var(--ok)">USD ${esc(fin.cash_received_usd)}</div></div>
-            <div><div class="kpi__lbl">Total Expenses</div><div class="kpi__val">USD ${esc(fin.total_expenses_usd)}</div></div>
-            <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold">USD ${esc(fin.realized_deal_profit_usd)}</div></div>
+            <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val">USD ${esc(fmtUsd(fin.invoiced_sales_usd))}</div></div>
+            <div><div class="kpi__lbl">Verified Cash Received</div><div class="kpi__val" style="color:var(--ok)">USD ${esc(fmtUsd(fin.cash_received_usd))}</div></div>
+            <div><div class="kpi__lbl">Total Expenses</div><div class="kpi__val">USD ${esc(fmtUsd(fin.total_expenses_usd))}</div></div>
+            <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div></div>
           </div>
         ` : ""}
         <div class="card tbl-wrap">
-          <h3>Payments (${pays.length})</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;">Payments (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <input class="inp mod-q" data-mod="payments" value="${esc(pf.q || "")}" placeholder="Search payment ref, invoice, customer..." style="width:220px;" />
+              <select class="inp mod-sel" data-mod="payments" data-key="status" style="width:140px;">
+                <option value="">All Statuses</option>
+                ${["Proof Uploaded","Verified","Reversed"].map(function (st) { return `<option value="${st}" ${pf.status === st ? "selected" : ""}>${st}</option>`; }).join("")}
+              </select>
+              <button class="btn btn--sm mod-search" data-mod="payments">Search</button>
+              ${hasFilter ? `<button class="btn btn--sm mod-clear" data-mod="payments">Clear</button>` : ""}
+            </div>
+          </div>
           <table>
             <thead><tr><th>Ref</th><th>Invoice / Order</th><th>Customer</th><th>Amount USD</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
-              ${pays.length ? pays.map(function (p) {
+              ${pg.items.length ? pg.items.map(function (p) {
                 var sc = p.status === "Verified" ? "pill--ok" : (p.status === "Reversed" ? "pill--err" : "pill--warn");
                 return `<tr>
                   <td><b>${esc(p.payment_ref)}</b></td>
                   <td>${esc(p.invoice_no || "—")} · ${esc(p.order_no || "")}</td>
                   <td>${esc(p.customer_name)}</td>
-                  <td><b>USD ${esc(p.amount_usd)}</b></td>
-                  <td>${esc(p.received_date)}</td>
+                  <td><b>USD ${esc(fmtUsd(p.amount_usd))}</b></td>
+                  <td>${esc(fmtDate(p.received_date, false))}</td>
                   <td><span class="pill ${sc}">${esc(p.status)}</span></td>
                   <td style="display:flex;gap:6px;">
                     ${can("payments.verify") && p.status === "Proof Uploaded" ? `<button class="btn btn--ok btn--sm pay-verify" data-id="${esc(p.id)}">Verify Funds</button>` : ""}
                     ${can("payments.reverse") && p.status !== "Reversed" ? `<button class="btn btn--err btn--sm pay-reverse" data-id="${esc(p.id)}">Reverse</button>` : ""}
                   </td>
                 </tr>`;
-              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">No payments recorded.</td></tr>`}
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">${hasFilter ? "No payments match your search." : "No payments recorded."}</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("payments", pg.page, pg.pages, pg.total)}
         </div>
         ${can("expenses.view") ? `
           <div class="card tbl-wrap">
@@ -932,7 +1238,7 @@
               <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Original</th><th>FX Rate</th><th>USD</th></tr></thead>
               <tbody>
                 ${exps.length ? exps.map(function (e) {
-                  return `<tr><td>${esc(e.expense_date)}</td><td><span class="pill">${esc(e.category)}</span></td><td>${esc(e.description)}</td><td>${esc(e.currency_original)} ${esc(e.amount_original)}</td><td>${esc(e.fx_rate)}</td><td><b>USD ${esc(e.amount_usd)}</b></td></tr>`;
+                  return `<tr><td>${esc(fmtDate(e.expense_date, false))}</td><td><span class="pill">${esc(e.category)}</span></td><td>${esc(e.description)}</td><td>${esc(e.currency_original)} ${esc(e.amount_original)}</td><td>${esc(e.fx_rate)}</td><td><b>USD ${esc(fmtUsd(e.amount_usd))}</b></td></tr>`;
                 }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No expenses recorded.</td></tr>`}
               </tbody>
             </table>
@@ -942,17 +1248,27 @@
     }
 
     function viewShipments() {
-      var ships = (S.data.shipments && S.data.shipments.items) || [];
+      var allShips = (S.data.shipments && S.data.shipments.items) || [];
+      var sf = S.filters.shipments;
+      var hasFilter = !!(sf.q || sf.status);
+      var pg = filterAndPaginate(allShips, sf, ["shipment_ref", "order_no", "consignee_name", "loading_port", "destination_port", "vessel_name", "bl_no", "dhl_tracking"], function (s) {
+        return !sf.status || s.status === sf.status;
+      });
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-          <h2>Export &amp; Logistics (${ships.length})</h2>
-          ${can("shipments.manage") ? `<button class="btn btn--gold" id="btn-new-ship">+ Create Shipment</button>` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Export &amp; Logistics (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input class="inp mod-q" data-mod="shipments" value="${esc(sf.q || "")}" placeholder="Search ref, order, vessel, B/L..." style="width:210px;" />
+            <button class="btn mod-search" data-mod="shipments">Search</button>
+            ${hasFilter ? `<button class="btn mod-clear" data-mod="shipments">Clear</button>` : ""}
+            ${can("shipments.manage") ? `<button class="btn btn--gold" id="btn-new-ship">+ Create Shipment</button>` : ""}
+          </div>
         </div>
         <div class="card tbl-wrap">
           <table>
             <thead><tr><th>Ref / Order</th><th>Consignee</th><th>Route / Vessel</th><th>Status</th><th>B/L &amp; DHL Tracking</th><th>Actions</th></tr></thead>
             <tbody>
-              ${ships.length ? ships.map(function (s) {
+              ${pg.items.length ? pg.items.map(function (s) {
                 return `<tr>
                   <td><b>${esc(s.shipment_ref)}</b><br><small>${esc(s.order_no)} (${esc(s.order_status)})</small></td>
                   <td>${esc(s.consignee_name)}</td>
@@ -964,9 +1280,10 @@
                     ${can("shipments.release_bl") && !s.bl_released_at ? `<button class="btn btn--ok btn--sm ship-bl" data-id="${esc(s.id)}">Release B/L</button>` : ""}
                   </td>
                 </tr>`;
-              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">No shipments yet. Shipments unlock once an order is 100% verified paid.</td></tr>`}
+              }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">${hasFilter ? "No shipments match your search." : "No shipments yet. Shipments unlock once an order is 100% verified paid."}</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("shipments", pg.page, pg.pages, pg.total)}
         </div>
       `;
     }
@@ -1064,25 +1381,72 @@
     }
 
     function viewAudit() {
-      var items = (S.data.audit && S.data.audit.items) || [];
+      var res = S.data.audit || { items: [], total: 0, actions: [], entity_types: [], actors: [] };
+      var items = arr(res.items);
+      var af = S.filters.audit;
+      var hasFilter = !!(af.q || af.actor_id || af.action || af.entity_type || af.date_from || af.date_to);
+      var pages = Math.max(1, Math.ceil((res.total || items.length) / (af.per_page || 50)));
       return `
-        <h2>Immutable Audit Trail (${items.length})</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Immutable Audit Trail (${esc(res.total != null ? res.total : items.length)} matching)</h2>
+        </div>
+        <div class="card" style="margin-bottom:14px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+            <div>
+              <label class="lbl">Record / Keyword</label>
+              <input class="inp" id="audit-q" value="${esc(af.q || "")}" placeholder="Event ID, ref, summary..." style="width:185px;" />
+            </div>
+            <div>
+              <label class="lbl">Employee</label>
+              <select class="inp" id="audit-actor" style="width:155px;">
+                <option value="">All Employees</option>
+                ${arr(res.actors).map(function (ac) { return `<option value="${esc(ac.actor_id)}" ${af.actor_id === ac.actor_id ? "selected" : ""}>${esc(ac.actor_name)}</option>`; }).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="lbl">Action Type</label>
+              <select class="inp" id="audit-action" style="width:165px;">
+                <option value="">All Actions</option>
+                ${arr(res.actions).map(function (act) { return `<option value="${esc(act)}" ${af.action === act ? "selected" : ""}>${esc(act)}</option>`; }).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="lbl">Entity Type</label>
+              <select class="inp" id="audit-entity" style="width:130px;">
+                <option value="">All Entities</option>
+                ${arr(res.entity_types).map(function (et) { return `<option value="${esc(et)}" ${af.entity_type === et ? "selected" : ""}>${esc(et)}</option>`; }).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="lbl">From Date</label>
+              <input class="inp" id="audit-from" type="date" value="${esc(af.date_from || "")}" style="width:140px;" />
+            </div>
+            <div>
+              <label class="lbl">To Date</label>
+              <input class="inp" id="audit-to" type="date" value="${esc(af.date_to || "")}" style="width:140px;" />
+            </div>
+            <button class="btn btn--gold" id="btn-audit-search">Filter</button>
+            ${hasFilter ? `<button class="btn" id="btn-audit-clear">Clear</button>` : ""}
+          </div>
+        </div>
         <div class="card tbl-wrap">
           <table>
-            <thead><tr><th>UTC Timestamp</th><th>Actor</th><th>Category</th><th>Action</th><th>Summary</th><th>Status</th></tr></thead>
+            <thead><tr><th>Event ID / UTC</th><th>Employee</th><th>Category</th><th>Action</th><th>Entity</th><th>Summary</th><th>Status</th></tr></thead>
             <tbody>
-              ${items.map(function (a) {
+              ${items.length ? items.map(function (a) {
                 return `<tr>
-                  <td><small>${esc(a.created_at)}</small></td>
+                  <td><small><b>${esc(a.id)}</b><br>${esc(fmtDate(a.created_at, true))}</small></td>
                   <td><b>${esc(a.actor_name)}</b> <span class="pill">${esc(a.actor_role)}</span></td>
                   <td>${esc(a.category)}</td>
                   <td><b>${esc(a.action)}</b></td>
+                  <td><small>${esc(a.entity_type || "—")}${a.entity_id ? "<br>" + esc(a.entity_id) : ""}</small></td>
                   <td>${esc(a.summary)}</td>
                   <td><span class="pill ${a.status === "Warning" ? "pill--warn" : "pill--ok"}">${esc(a.status)}</span></td>
                 </tr>`;
-              }).join("")}
+              }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">No audit events match the selected filters.</td></tr>`}
             </tbody>
           </table>
+          ${renderPager("audit", af.page || 1, pages, res.total || items.length)}
         </div>
       `;
     }
@@ -1234,11 +1598,125 @@
         };
       };
 
+      // Profile retry handler
+      var bRetryProf = document.getElementById("btn-retry-profile");
+      if (bRetryProf) bRetryProf.onclick = function () { loadRouteData(); };
+
+      // Generic client-side module search / filter / pagination handlers
+      document.querySelectorAll(".mod-search").forEach(function (btn) {
+        btn.onclick = function () {
+          var mod = btn.getAttribute("data-mod");
+          var inp = document.querySelector('.mod-q[data-mod="' + mod + '"]');
+          S.filters[mod].q = inp ? inp.value.trim() : "";
+          S.filters[mod].page = 1;
+          render();
+          bindAppHandlers();
+        };
+      });
+      document.querySelectorAll(".mod-q").forEach(function (inp) {
+        inp.onkeydown = function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            var mod = inp.getAttribute("data-mod");
+            S.filters[mod].q = inp.value.trim();
+            S.filters[mod].page = 1;
+            render();
+            bindAppHandlers();
+          }
+        };
+      });
+      document.querySelectorAll(".mod-sel").forEach(function (sel) {
+        sel.onchange = function () {
+          var mod = sel.getAttribute("data-mod");
+          var key = sel.getAttribute("data-key");
+          S.filters[mod][key] = sel.value;
+          S.filters[mod].page = 1;
+          render();
+          bindAppHandlers();
+        };
+      });
+      document.querySelectorAll(".mod-clear").forEach(function (btn) {
+        btn.onclick = function () {
+          var mod = btn.getAttribute("data-mod");
+          Object.keys(S.filters[mod]).forEach(function (k) {
+            if (k === "page") S.filters[mod][k] = 1;
+            else if (k === "per_page") {}
+            else S.filters[mod][k] = "";
+          });
+          render();
+          bindAppHandlers();
+        };
+      });
+      document.querySelectorAll(".mod-page").forEach(function (btn) {
+        btn.onclick = function () {
+          var mod = btn.getAttribute("data-mod");
+          var p = parseInt(btn.getAttribute("data-page") || "1", 10);
+          if (!S.filters[mod]) return;
+          S.filters[mod].page = Math.max(1, p);
+          if (mod === "leads" || mod === "audit") {
+            loadRouteData();
+          } else {
+            render();
+            bindAppHandlers();
+          }
+        };
+      });
+
+      // Audit filter handlers
+      function applyAuditFilters() {
+        var af = S.filters.audit;
+        af.q = (document.getElementById("audit-q") && document.getElementById("audit-q").value.trim()) || "";
+        af.actor_id = (document.getElementById("audit-actor") && document.getElementById("audit-actor").value) || "";
+        af.action = (document.getElementById("audit-action") && document.getElementById("audit-action").value) || "";
+        af.entity_type = (document.getElementById("audit-entity") && document.getElementById("audit-entity").value) || "";
+        af.date_from = (document.getElementById("audit-from") && document.getElementById("audit-from").value) || "";
+        af.date_to = (document.getElementById("audit-to") && document.getElementById("audit-to").value) || "";
+        af.page = 1;
+        loadRouteData();
+      }
+      var bAuditSearch = document.getElementById("btn-audit-search");
+      if (bAuditSearch) bAuditSearch.onclick = applyAuditFilters;
+      var auditQ = document.getElementById("audit-q");
+      if (auditQ) auditQ.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); applyAuditFilters(); } };
+      var bAuditClear = document.getElementById("btn-audit-clear");
+      if (bAuditClear) bAuditClear.onclick = function () {
+        S.filters.audit = { q: "", actor_id: "", action: "", entity_type: "", date_from: "", date_to: "", page: 1, per_page: 50 };
+        loadRouteData();
+      };
+
       // Leads handlers
+      function applyLeadSearch() {
+        var lf = S.filters.leads;
+        var qEl = document.getElementById("lead-q");
+        var stEl = document.getElementById("lead-filter-status");
+        var prEl = document.getElementById("lead-filter-prio");
+        lf.q = qEl ? qEl.value.trim() : "";
+        lf.status = stEl ? stEl.value : "";
+        lf.priority = prEl ? prEl.value : "";
+        lf.page = 1;
+        loadRouteData();
+      }
       var bLeadSearch = document.getElementById("btn-lead-search");
-      if (bLeadSearch) bLeadSearch.onclick = function () { S.data.leadQuery = "q=" + encodeURIComponent(document.getElementById("lead-q").value); loadRouteData(); };
+      if (bLeadSearch) bLeadSearch.onclick = applyLeadSearch;
+      var leadQ = document.getElementById("lead-q");
+      if (leadQ) leadQ.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); applyLeadSearch(); } };
+      var leadFSt = document.getElementById("lead-filter-status");
+      if (leadFSt) leadFSt.onchange = applyLeadSearch;
+      var leadFPr = document.getElementById("lead-filter-prio");
+      if (leadFPr) leadFPr.onchange = applyLeadSearch;
       var bLeadUn = document.getElementById("btn-lead-unassigned");
-      if (bLeadUn) bLeadUn.onclick = function () { S.data.leadQuery = "unassigned=1"; loadRouteData(); };
+      if (bLeadUn) bLeadUn.onclick = function () {
+        S.filters.leads.unassigned = !S.filters.leads.unassigned;
+        S.filters.leads.page = 1;
+        loadRouteData();
+      };
+      ["btn-lead-clear", "btn-lead-clear-banner"].forEach(function (cid) {
+        var el = document.getElementById(cid);
+        if (el) el.onclick = function () {
+          S.filters.leads = { q: "", unassigned: false, status: "", priority: "", page: 1, per_page: 25 };
+          loadRouteData();
+        };
+      });
       document.querySelectorAll(".lead-prio, .lead-status, .lead-assign").forEach(function (sel) {
         sel.onchange = async function () {
           var id = sel.getAttribute("data-id");
@@ -1250,12 +1728,75 @@
         };
       });
       document.querySelectorAll(".lead-convert").forEach(function (btn) {
-        btn.onclick = async function () {
-          try {
-            var res = await api("/api/crm/leads/" + btn.getAttribute("data-id") + "/convert", { method: "POST", body: "{}" });
-            toast("Converted to Deal " + res.deal_no);
-            navigate("/crm/customers/" + res.customer_id);
-          } catch (err) { alert(err.message); }
+        btn.onclick = function () {
+          var id = btn.getAttribute("data-id");
+          var items = (S.data.leads && S.data.leads.items) || [];
+          var l = items.find(function (x) { return x.id === id; });
+          if (!l) return;
+          var matchedId = l.matched_customer_id || "";
+          openModalHtml(`
+            <h3>Confirm Lead Conversion</h3>
+            <p style="color:var(--muted);font-size:13px;">Review lead details before creating a customer and sales deal.</p>
+            <div class="card" style="background:#0e142f;margin-bottom:12px;font-size:13px;">
+              <div class="grid-2" style="gap:8px;">
+                <div><span style="color:var(--muted)">Lead Reference:</span><br><b>${esc(l.ref_no)}</b></div>
+                <div><span style="color:var(--muted)">Customer Name:</span><br><b>${esc(l.customer_name)}</b></div>
+                <div><span style="color:var(--muted)">Email:</span><br><b>${esc(l.email || "—")}</b></div>
+                <div><span style="color:var(--muted)">WhatsApp / Phone:</span><br><b>${esc(l.phone || "—")}</b></div>
+                <div><span style="color:var(--muted)">Country:</span><br><b>${esc(l.country || "—")}</b></div>
+                <div><span style="color:var(--muted)">Interested Vehicle:</span><br><b>${esc(l.vehicle_label || l.stock_id || "—")}</b></div>
+                <div><span style="color:var(--muted)">Destination Port:</span><br><b>${esc(l.port || "TBD")}</b></div>
+                <div><span style="color:var(--muted)">Assigned Employee:</span><br><b>${esc(l.assigned_staff_name || "Unassigned")}</b></div>
+              </div>
+            </div>
+            <form id="m-convert-form">
+              <div style="margin-bottom:10px;">
+                <label class="lbl">Expected Deal Value (USD, optional)</label>
+                <input class="inp" name="expected_value_usd" type="number" step="0.01" min="0" placeholder="0.00" />
+              </div>
+              ${matchedId ? `
+                <div class="alert alert--warn" style="margin-bottom:10px;">
+                  <b>Existing Customer Match Detected:</b> ${esc(l.customer_record_name || l.customer_code || matchedId)} (${esc(l.customer_code || matchedId)})<br>
+                  <small>${esc(l.matched_customer_email || "")} ${l.matched_customer_phone ? "· " + esc(l.matched_customer_phone) : ""}</small>
+                  <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;">
+                    <label><input type="radio" name="match_mode" value="link" checked /> Link deal to existing customer <b>${esc(l.customer_code || matchedId)}</b></label>
+                    <label><input type="radio" name="match_mode" value="new" /> Create a new customer record instead</label>
+                  </div>
+                </div>
+              ` : ""}
+              <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" class="btn" id="m-close">Cancel</button>
+                <button type="submit" class="btn btn--gold" id="m-confirm-convert">Confirm Conversion</button>
+              </div>
+            </form>
+          `);
+          document.getElementById("m-close").onclick = closeModal;
+          var inFlight = false;
+          document.getElementById("m-convert-form").onsubmit = async function (e) {
+            e.preventDefault();
+            if (inFlight) return;
+            inFlight = true;
+            var subBtn = document.getElementById("m-confirm-convert");
+            if (subBtn) { subBtn.disabled = true; subBtn.textContent = "Converting..."; }
+            var fd = Object.fromEntries(new FormData(e.target).entries());
+            var payload = {};
+            if (fd.expected_value_usd) payload.expected_value_usd = fd.expected_value_usd;
+            if (matchedId) {
+              if (fd.match_mode === "new") payload.create_new_customer = true;
+              else payload.customer_id = matchedId;
+            }
+            try {
+              var res = await api("/api/crm/leads/" + encodeURIComponent(id) + "/convert", { method: "POST", body: JSON.stringify(payload) });
+              S.data.conversionSuccess = res;
+              toast("Converted to Deal " + res.deal_no);
+              closeModal();
+              loadRouteData();
+            } catch (err) {
+              inFlight = false;
+              if (subBtn) { subBtn.disabled = false; subBtn.textContent = "Confirm Conversion"; }
+              alert(err.message);
+            }
+          };
         };
       });
       var bNewLead = document.getElementById("btn-new-lead");
