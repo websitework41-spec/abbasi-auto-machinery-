@@ -20,8 +20,9 @@ RewriteRule ^(app|cron|database|storage|backups|private_files|vendor)(/|$) - [F,
 RewriteRule (^|/)\.(git|env|htaccess|htpasswd) - [F,L,NC]
 RewriteRule \.(sql|sqlite|db|log|bak|ini|sh|py)$ - [F,L,NC]
 
-# Route all /api/* requests to PHP front controller
+# Route /api/* and /crm/print/* requests to PHP front controller
 RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
+RewriteRule ^crm/print/(quote|invoice)/([^/]+)$ api/index.php [QSA,L]
 
 # Route /crm and /crm/* SPA deep links to crm/app.html
 RewriteCond %{REQUEST_FILENAME} !-f

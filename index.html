@@ -1340,9 +1340,12 @@ var VR=[["car-1", "JPDC09032", "Toyota", "Rav4", 2026, "18,200 km", "2500 CC", "
     return a;
   }
   function into(g, list) { g.innerHTML = ""; list.forEach(function (v, i) { g.appendChild(card(v, i)); }); }
-  into($('[data-row="cars"]'), V.filter(function (v) { return v.category === "cars" && v.origin === "Japan"; }).slice(0, 4));
-  into($('[data-row="trucks"]'), V.filter(function (v) { return v.category === "trucks"; }).slice(0, 4));
-  into($('[data-row="machinery"]'), V.filter(function (v) { return v.category === "machinery"; }).slice(0, 4));
+  function renderRows() {
+    into($('[data-row="cars"]'), V.filter(function (v) { return v.category === "cars" && v.origin === "Japan"; }).slice(0, 4));
+    into($('[data-row="trucks"]'), V.filter(function (v) { return v.category === "trucks"; }).slice(0, 4));
+    into($('[data-row="machinery"]'), V.filter(function (v) { return v.category === "machinery"; }).slice(0, 4));
+  }
+  renderRows();
 
   function chipList() {
     var c = [];
@@ -1397,8 +1400,58 @@ var VR=[["car-1", "JPDC09032", "Toyota", "Rav4", 2026, "18,200 km", "2500 CC", "
   /* origins */
 
   /* counts */
-  $$("[data-n]").forEach(function (s) { var n = V.filter(function (v) { return v.category === s.getAttribute("data-n"); }).length; s.textContent = n + (n === 1 ? " unit" : " units"); });
-  $$("[data-count]").forEach(function (b) { var k = b.getAttribute("data-count"); b.setAttribute("data-count", k === "units" ? V.length : k === "origins" ? LISTS.origins.length : k); });
+  function refreshCounts() {
+    $$("[data-n]").forEach(function (s) { var n = V.filter(function (v) { return v.category === s.getAttribute("data-n"); }).length; s.textContent = n + (n === 1 ? " unit" : " units"); });
+    $$("[data-count]").forEach(function (b) { var k = b.getAttribute("data-count"); if (k === "units") b.setAttribute("data-count", V.length); });
+  }
+  refreshCounts();
+
+  /* Live database-backed inventory synchronization (gracefully falls back to static VR when offline) */
+  if (typeof fetch === "function" && /^https?:/.test(location.protocol)) {
+    fetch("/api/public/inventory", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var list = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+        if (!list || !list.length) return;
+        V = list.map(function (it) {
+          var imgs = Array.isArray(it.images) ? it.images : [];
+          if (!imgs.length && typeof it.images_json === "string") {
+            try { var p = JSON.parse(it.images_json); if (Array.isArray(p)) imgs = p; } catch (e) {}
+          }
+          var mainImg = it.image || (imgs.length ? imgs[0] : "hero.jpg");
+          if (!imgs.length) imgs = [mainImg];
+          return {
+            id: it.id,
+            stockId: it.stock_id || it.stockId || "",
+            make: it.make || "",
+            model: it.model || "",
+            year: Number(it.year) || 0,
+            mileage: it.mileage || "",
+            engine: it.engine || "",
+            transmission: it.transmission || "",
+            fuel: it.fuel || "",
+            drive: it.drive || "",
+            steering: it.steering || "",
+            color: it.color || "",
+            doorsSeats: it.doors_seats || it.doorsSeats || "",
+            origin: it.origin || "Japan",
+            category: it.category || "cars",
+            status: it.status || "Available",
+            description: it.description || "",
+            image: mainImg,
+            images: imgs,
+          };
+        });
+        byId = {};
+        V.forEach(function (v) { byId[v.id] = v; });
+        fillModels();
+        renderRows();
+        refreshCounts();
+        render();
+        window.__aamInventoryLoaded = true;
+      })
+      .catch(function () {});
+  }
 
   /* modals */
   var last = null, openStack = [];

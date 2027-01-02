@@ -78,6 +78,10 @@ try {
         aam_log_audit($pdo, 'Auth', 'Password Changed', 'staff', $s['user']['id'], 'Changed own password', $s['user']);
         aam_send_json(['success' => true]);
     }
+    if ($method === 'POST' && $path === '/api/auth/mfa/setup') {
+        $s = aam_require_auth($pdo, null, true);
+        aam_send_json(aam_mfa_setup($pdo, aam_json_body(), $s['user']));
+    }
 
     // Dashboard
     if ($method === 'GET' && $path === '/api/crm/dashboard') {
@@ -104,6 +108,10 @@ try {
     }
 
     // Customers
+    if ($method === 'POST' && $path === '/api/crm/customers/merge') {
+        $s = aam_require_auth($pdo, 'customers.manage', true);
+        aam_send_json(aam_merge_customers($pdo, aam_json_body(), $s['user']));
+    }
     if ($method === 'GET' && $path === '/api/crm/customers') {
         $s = aam_require_auth($pdo, 'customers.view');
         aam_send_json(aam_list_customers($pdo, $qs, $s['user']));
@@ -153,14 +161,14 @@ try {
         $p = aam_json_body();
         $id = aam_uid('COM');
         $now = aam_now();
-        $pdo->prepare('INSERT INTO communications (id, customer_id, deal_id, channel, direction, subject, body, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$id, $p['customer_id'] ?: null, $p['deal_id'] ?: null, $p['channel'] ?? 'WhatsApp', $p['direction'] ?? 'Outbound', $p['subject'] ?? '', $p['body'] ?? '', $s['user']['id'], $now]);
-        aam_log_audit($pdo, 'CRM', 'Communication Logged', 'communication', $id, "Logged {$p['channel']}", $s['user']);
+        $pdo->prepare('INSERT INTO communications (id, customer_id, deal_id, inquiry_id, staff_id, channel, direction, subject, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "Logged", ?)')
+            ->execute([$id, $p['customer_id'] ?: null, $p['deal_id'] ?: null, $p['inquiry_id'] ?: null, $s['user']['id'], $p['channel'] ?? 'WhatsApp', $p['direction'] ?? 'Outbound', $p['subject'] ?? '', $p['body'] ?? '', $now]);
+        aam_log_audit($pdo, 'CRM', 'Communication Logged', 'communication', $id, "Logged " . ($p['channel'] ?? 'Note'), $s['user']);
         aam_send_json(['id' => $id], 201);
     }
     if ($method === 'GET' && $path === '/api/crm/notifications') {
         $s = aam_require_auth($pdo);
-        $st = $pdo->prepare('SELECT * FROM notifications WHERE staff_id IS NULL OR staff_id = ? ORDER BY created_at DESC LIMIT 50');
+        $st = $pdo->prepare('SELECT * FROM notifications WHERE staff_id = ? ORDER BY created_at DESC LIMIT 50');
         $st->execute([$s['user']['id']]);
         aam_send_json(['items' => $st->fetchAll()]);
     }
@@ -168,9 +176,9 @@ try {
         $s = aam_require_auth($pdo, null, true);
         $p = aam_json_body();
         if (!empty($p['id'])) {
-            $pdo->prepare('UPDATE notifications SET read_at = ? WHERE id = ?')->execute([aam_now(), $p['id']]);
+            $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND staff_id = ?')->execute([$p['id'], $s['user']['id']]);
         } else {
-            $pdo->prepare('UPDATE notifications SET read_at = ? WHERE (staff_id IS NULL OR staff_id = ?) AND read_at IS NULL')->execute([aam_now(), $s['user']['id']]);
+            $pdo->prepare('UPDATE notifications SET is_read = 1 WHERE staff_id = ? AND is_read = 0')->execute([$s['user']['id']]);
         }
         aam_send_json(['success' => true]);
     }
@@ -237,13 +245,13 @@ try {
     }
     if ($method === 'GET' && $path === '/api/crm/invoices') {
         aam_require_auth($pdo, 'invoices.view');
-        aam_send_json(['items' => $pdo->query('SELECT i.*, c.full_name AS customer_name FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id ORDER BY i.created_at DESC LIMIT 200')->fetchAll()]);
+        aam_send_json(['items' => $pdo->query('SELECT i.*, c.name AS customer_name FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id ORDER BY i.created_at DESC LIMIT 200')->fetchAll()]);
     }
 
     // Finance & Analytics
     if ($method === 'GET' && $path === '/api/crm/payments') {
         aam_require_auth($pdo, 'payments.view');
-        aam_send_json(['items' => $pdo->query('SELECT p.*, c.full_name AS customer_name FROM payments p LEFT JOIN customers c ON c.id = p.customer_id ORDER BY p.created_at DESC LIMIT 200')->fetchAll()]);
+        aam_send_json(['items' => $pdo->query('SELECT p.*, c.name AS customer_name, o.order_no, i.invoice_no FROM payments p LEFT JOIN customers c ON c.id = p.customer_id LEFT JOIN orders o ON o.id = p.order_id LEFT JOIN invoices i ON i.id = p.invoice_id ORDER BY p.created_at DESC LIMIT 200')->fetchAll()]);
     }
     if ($method === 'POST' && $path === '/api/crm/payments') {
         $s = aam_require_auth($pdo, 'payments.upload_proof', true);
@@ -282,7 +290,7 @@ try {
     // Shipments & Documents
     if ($method === 'GET' && $path === '/api/crm/shipments') {
         aam_require_auth($pdo, 'shipments.view');
-        aam_send_json(['items' => $pdo->query('SELECT sh.*, c.full_name AS customer_name FROM shipments sh LEFT JOIN customers c ON c.id = sh.customer_id ORDER BY sh.created_at DESC LIMIT 200')->fetchAll()]);
+        aam_send_json(['items' => $pdo->query('SELECT sh.*, c.name AS customer_name, o.order_no FROM shipments sh LEFT JOIN customers c ON c.id = sh.customer_id LEFT JOIN orders o ON o.id = sh.order_id ORDER BY sh.created_at DESC LIMIT 200')->fetchAll()]);
     }
     if ($method === 'POST' && $path === '/api/crm/shipments') {
         $s = aam_require_auth($pdo, 'shipments.manage', true);
@@ -307,6 +315,28 @@ try {
     if ($method === 'POST' && $path === '/api/crm/documents') {
         $s = aam_require_auth($pdo, 'documents.manage', true);
         aam_send_json(aam_save_private_document($pdo, aam_json_body(), $s['user']), 201);
+    }
+
+    // Backups & Legacy Migration
+    if ($method === 'GET' && $path === '/api/crm/backups') {
+        aam_require_auth($pdo, 'migration.manage');
+        aam_send_json(aam_list_backups());
+    }
+    if ($method === 'POST' && $path === '/api/crm/backups') {
+        $s = aam_require_auth($pdo, 'migration.manage', true);
+        aam_send_json(aam_create_backup($pdo, $s['user']), 201);
+    }
+    if ($method === 'POST' && $path === '/api/crm/migration/legacy') {
+        $s = aam_require_auth($pdo, 'migration.manage', true);
+        aam_send_json(aam_import_legacy_json($pdo, aam_json_body(), $s['user']));
+    }
+
+    // Printable quote / invoice HTML views
+    if ($method === 'GET' && preg_match('#^/crm/print/(quote|invoice)/([^/]+)$#', $path, $m)) {
+        aam_require_auth($pdo, $m[1] === 'quote' ? 'quotes.view' : 'invoices.view');
+        header('Content-Type: text/html; charset=utf-8');
+        echo aam_render_print_document($pdo, $m[1], $m[2]);
+        exit;
     }
 
     // Staff, Settings & Audit

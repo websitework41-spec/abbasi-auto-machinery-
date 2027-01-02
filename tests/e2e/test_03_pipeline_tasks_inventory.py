@@ -100,11 +100,28 @@ def test_08_inventory_crud_multi_image_holds_and_public_sync(page, base_url):
     page.wait_for_load_state("networkidle")
     expect(page.locator("tr", has_text="PW-TEST-901")).to_contain_text("Available")
 
-    # Verify public inventory API sync (tests isolate index.html via AAM_DISABLE_INDEX_SYNC=1)
-    resp = page.request.get(f"{base_url}/api/public/inventory")
-    assert resp.ok
-    raw = resp.json()
-    pub_items = raw.get("items", []) if isinstance(raw, dict) else raw
-    assert any(it.get("stock_id") == "PW-TEST-901" and it.get("status") == "Available" for it in pub_items), (
-        f"Expected PW-TEST-901 Available in /api/public/inventory, got {pub_items}"
-    )
+    # Verify live public website API integration (real browser check, index.html untouched)
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    page.wait_for_function("() => window.__aamInventoryLoaded === true", timeout=10000)
+    page.fill("#f-q", "PW-TEST-901")
+    expect(page.locator("#x-rgrid")).to_contain_text("Prado TX-L")
+    expect(page.locator("#x-rgrid")).to_contain_text("Available")
+    # Open vehicle detail modal and verify specs
+    page.locator("#x-rgrid article, #x-rgrid .x-card, #x-rgrid a, #x-rgrid button").filter(has_text="PW-TEST-901").first.click()
+    expect(page.locator("#m-veh")).to_contain_text("PW-TEST-901")
+    expect(page.locator("#m-veh")).to_contain_text("Toyota")
+
+    # Change availability to Reserved through CRM & re-verify on refreshed public website
+    page.goto(f"{base_url}/crm/inventory", wait_until="networkidle")
+    page.fill('.mod-q[data-mod="inventory"]', "PW-TEST-901")
+    page.press('.mod-q[data-mod="inventory"]', "Enter")
+    page.locator("tr", has_text="PW-TEST-901").locator(".inv-hold").click()
+    page.select_option('#m-hold-form select[name="hold_type"]', "Reserved")
+    page.click('#m-hold-form button[type="submit"]')
+    page.locator("#modal-bg").wait_for(state="hidden", timeout=10000)
+    expect(page.locator("tr", has_text="PW-TEST-901")).to_contain_text("Reserved")
+
+    page.goto(f"{base_url}/", wait_until="networkidle")
+    page.wait_for_function("() => window.__aamInventoryLoaded === true", timeout=10000)
+    page.fill("#f-q", "PW-TEST-901")
+    expect(page.locator("#x-rgrid")).to_contain_text("Reserved")

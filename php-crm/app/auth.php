@@ -38,7 +38,11 @@ const AAM_ROLE_PERMS = [
 function aam_perms_for_role(string $role): array
 {
     if ($role === 'owner') {
-        return array_values(array_unique(array_merge(...array_values(array_filter(AAM_ROLE_PERMS, fn($k) => $k !== 'owner', ARRAY_FILTER_USE_KEY)), ['staff.manage','settings.bank.edit','migration.manage'])));
+        $all = array_merge(
+            ['staff.manage','settings.bank.edit','migration.manage','settings.manage'],
+            ...array_values(array_filter(AAM_ROLE_PERMS, fn($k) => $k !== 'owner', ARRAY_FILTER_USE_KEY))
+        );
+        return array_values(array_unique($all));
     }
     return AAM_ROLE_PERMS[$role] ?? [];
 }

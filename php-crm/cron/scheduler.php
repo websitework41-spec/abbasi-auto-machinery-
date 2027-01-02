@@ -1,12 +1,8 @@
 <?php
 /**
  * Hostinger Cron Job Scheduler (CLI only).
- * Example Hostinger cPanel/hPanel Cron command (every 15 minutes):
+ * Example Hostinger hPanel Cron command (every 15 minutes):
  *   /usr/bin/php /home/uXXXX/domains/yourdomain.com/private/php-crm/cron/scheduler.php
- *
- * Performs idempotent maintenance:
- *   1. Releases expired vehicle reservations (holds).
- *   2. Creates overdue/due-today task reminder notifications (deduplicated by event_key).
  */
 
 declare(strict_types=1);
@@ -31,18 +27,18 @@ function aam_run_scheduler(PDO $pdo): array
     try {
         $st = $pdo->prepare(
             "SELECT id, inventory_id FROM stock_holds
-             WHERE status = 'Active' AND expires_at != '' AND expires_at <= ?
+             WHERE status = 'Active' AND expires_at IS NOT NULL AND expires_at != '' AND expires_at <= ?
              FOR UPDATE"
         );
         $st->execute([$now]);
         $expired = $st->fetchAll();
 
         foreach ($expired as $h) {
-            $pdo->prepare("UPDATE stock_holds SET status = 'Expired', release_reason = 'Auto-expired by scheduler', updated_at = ? WHERE id = ?")
+            $pdo->prepare("UPDATE stock_holds SET status = 'Expired', released_at = ?, release_reason = 'Auto-expired by scheduler' WHERE id = ?")
                 ->execute([$now, $h['id']]);
-            $pdo->prepare("UPDATE inventory SET status = 'Available', updated_at = ? WHERE id = ? AND status = 'Reserved'")
+            $pdo->prepare("UPDATE inventory SET status = 'Available', updated_at = ? WHERE id = ? AND status IN ('Reserved','On Hold')")
                 ->execute([$now, $h['inventory_id']]);
-            aam_log_audit($pdo, 'Inventory', 'Hold Expired', 'stock_hold', $h['id'], "Auto-expired hold on {$h['inventory_id']}", ['id' => 'SYSTEM', 'full_name' => 'Cron Scheduler', 'role' => 'Owner']);
+            aam_log_audit($pdo, 'Inventory', 'Hold Expired', 'stock_hold', $h['id'], "Auto-expired hold on {$h['inventory_id']}", ['id' => 'SYSTEM', 'name' => 'Cron Scheduler', 'role' => 'owner']);
             $releasedHolds++;
         }
         $pdo->commit();
@@ -53,43 +49,31 @@ function aam_run_scheduler(PDO $pdo): array
 
     // 2. Create due/overdue task reminders (idempotent via UNIQUE event_key)
     $stTasks = $pdo->prepare(
-        "SELECT id, title, due_at, assigned_staff_id, related_entity_type, related_entity_id
-         FROM tasks
-         WHERE status IN ('Open', 'In Progress')
-           AND due_at != ''
-           AND SUBSTR(due_at, 1, 10) <= ?"
+        "SELECT id, title, due_at, assigned_to FROM tasks
+         WHERE status = 'Open' AND due_at != '' AND SUBSTR(due_at, 1, 10) <= ?"
     );
     $stTasks->execute([$today]);
-    $tasks = $stTasks->fetchAll();
-
     $insNotif = $pdo->prepare(
-        "INSERT IGNORE INTO notifications (id, event_key, staff_id, severity, title, body, link_path, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT IGNORE INTO notifications (id, staff_id, event_key, kind, title, body, link, is_read, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, '/crm/tasks', 0, ?)"
     );
-    foreach ($tasks as $t) {
+    foreach ($stTasks->fetchAll() as $t) {
+        if (empty($t['assigned_to'])) continue;
         $isOverdue = substr($t['due_at'], 0, 10) < $today;
         $eventKey = ($isOverdue ? 'task-overdue:' : 'task-due:') . $t['id'] . ':' . $today;
         $insNotif->execute([
             aam_uid('NTF'),
+            $t['assigned_to'],
             $eventKey,
-            $t['assigned_staff_id'] ?: null,
             $isOverdue ? 'warning' : 'info',
             $isOverdue ? 'Overdue Follow-up' : 'Follow-up Due Today',
             $t['title'] . ' (Due: ' . substr($t['due_at'], 0, 10) . ')',
-            '/crm/tasks',
             $now,
         ]);
-        if ($insNotif->rowCount() > 0) {
-            $createdReminders++;
-        }
+        if ($insNotif->rowCount() > 0) $createdReminders++;
     }
 
-    return [
-        'ran_at' => $now,
-        'released_holds' => $releasedHolds,
-        'created_reminders' => $createdReminders,
-    ];
+    return ['ran_at' => $now, 'released_holds' => $releasedHolds, 'created_reminders' => $createdReminders];
 }
 
-$result = aam_run_scheduler(aam_db());
-echo json_encode($result, JSON_PRETTY_PRINT) . "\n";
+echo json_encode(aam_run_scheduler(aam_db()), JSON_PRETTY_PRINT) . "\n";
