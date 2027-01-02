@@ -366,6 +366,53 @@ def convert_quote_to_order_and_pi(qid: str, actor: dict, db_path: str = None) ->
                 ),
             )
 
+        # Freeze historical acquisition-cost snapshots for every linked vehicle (no silent FX fallback)
+        snap_inv_ids = []
+        seen_inv = set()
+        for ln in lines:
+            if ln.get("inventory_id") and ln["inventory_id"] not in seen_inv:
+                seen_inv.add(ln["inventory_id"])
+                snap_inv_ids.append(ln["inventory_id"])
+        if q["deal_id"]:
+            for du in conn.execute("SELECT inventory_id FROM deal_units WHERE deal_id = ?", (q["deal_id"],)).fetchall():
+                if du["inventory_id"] not in seen_inv:
+                    seen_inv.add(du["inventory_id"])
+                    snap_inv_ids.append(du["inventory_id"])
+
+        for iid in snap_inv_ids:
+            inv_row = row_to_dict(conn.execute("SELECT * FROM inventory WHERE id = ?", (iid,)).fetchone())
+            if not inv_row:
+                continue
+            raw_amt = (inv_row.get("purchase_cost_jpy") or "").strip()
+            raw_fx = (inv_row.get("purchase_fx_rate") or "").strip()
+            amt_dec = to_decimal(raw_amt) if raw_amt else None
+            fx_dec = to_decimal(raw_fx) if raw_fx else None
+            acq_usd = None
+            if amt_dec is not None and amt_dec > 0 and fx_dec is not None and fx_dec > 0:
+                acq_usd = f"{round_usd(amt_dec / fx_dec):.2f}"
+            conn.execute(
+                """
+                INSERT INTO order_cost_snapshots (
+                    id, order_id, deal_id, inventory_id, stock_id, vehicle_label,
+                    original_purchase_amount, original_purchase_currency,
+                    exchange_rate, exchange_rate_date, exchange_rate_direction,
+                    acquisition_cost_usd, cost_allocation, authorized_zero_cost,
+                    source, notes, recorded_by, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'JPY', ?, ?, 'JPY_PER_USD', ?, '100%', 0, 'quote_convert', '', ?, ?, ?)
+                """,
+                (
+                    f"OCS-{uuid.uuid4().hex[:10].upper()}",
+                    order_id, q["deal_id"], iid,
+                    inv_row.get("stock_id") or "",
+                    f"{inv_row.get('year', '')} {inv_row.get('make', '')} {inv_row.get('model', '')}".strip(),
+                    str(amt_dec) if (amt_dec is not None and amt_dec > 0) else None,
+                    str(fx_dec) if (fx_dec is not None and fx_dec > 0) else None,
+                    now[:10] if (fx_dec is not None and fx_dec > 0) else "",
+                    acq_usd,
+                    actor["id"], now, now,
+                ),
+            )
+
         if q["deal_id"]:
             conn.execute(
                 "UPDATE deals SET stage = 'PI Issued', expected_value_usd = ?, last_activity_at = ?, updated_at = ? WHERE id = ?",

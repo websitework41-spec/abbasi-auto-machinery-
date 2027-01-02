@@ -761,7 +761,7 @@
           ${k.monthly_sales_usd != null ? `<div class="kpi" data-nav="/crm/orders"><div class="kpi__lbl">Monthly Sales</div><div class="kpi__val kpi__val--gold">USD ${esc(fmtUsd(k.monthly_sales_usd))}</div></div>` : ""}
         </div>
         ${fin ? `
-          ${fin.has_incomplete_costs ? `<div class="alert alert--warn"><b>Incomplete Cost Warning:</b> ${esc(fin.incomplete_cost_count)} order(s) have missing vehicle acquisition costs. <a href="#" data-nav="/crm/finance">Review in Payments &amp; Profit →</a></div>` : ""}
+          ${fin.has_incomplete_costs ? `<div class="alert alert--warn"><b>Incomplete Cost Warning:</b> ${esc(fin.incomplete_cost_count)} order(s) (USD ${esc(fmtUsd(fin.incomplete_cost_value_usd || 0))}) have missing vehicle acquisition costs and are excluded from confirmed profit &amp; margin. <a href="#" data-nav="/crm/finance">Complete Missing Costs →</a></div>` : ""}
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
               <h3 style="margin:0;">${esc(fin.report_label)}</h3>
@@ -771,13 +771,25 @@
               <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val" data-test="dash-invoiced-sales">USD ${esc(fmtUsd(fin.invoiced_sales_usd))}</div></div>
               <div><div class="kpi__lbl">Cash Received (Verified)</div><div class="kpi__val" style="color:var(--ok)" data-test="dash-verified-cash">USD ${esc(fmtUsd(fin.cash_received_usd))}</div></div>
               <div><div class="kpi__lbl">Outstanding</div><div class="kpi__val" style="color:var(--warn)" data-test="dash-outstanding">USD ${esc(fmtUsd(fin.outstanding_usd))}</div></div>
-              <div><div class="kpi__lbl">COGS + Direct Exp</div><div class="kpi__val" data-test="dash-total-cost">USD ${esc(fmtUsd(fin.total_cost_usd))}</div></div>
+              <div><div class="kpi__lbl">Expected Profit (Unsettled)</div><div class="kpi__val" style="color:var(--info)" data-test="dash-expected-profit">USD ${esc(fmtUsd(fin.expected_profit_usd))}</div><div class="kpi__sub">Margin: ${esc(fin.expected_margin_pct || "0.00")}%</div></div>
               <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold" data-test="dash-realized-profit">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div><div class="kpi__sub">Margin: ${esc(fin.profit_margin_pct || "0.00")}%</div></div>
             </div>
           </div>
         ` : ""}
         <div class="grid-2">
-          ${fin ? `<div class="card"><h3>Monthly Revenue &amp; Profit</h3>${renderBarChart(ch.monthly_revenue_profit, "month", "revenue_usd", function (v, r) { return "$" + fmtUsd(v) + " / $" + fmtUsd(r.profit_usd); })}</div>` : ""}
+          ${fin ? `<div class="card"><h3>Monthly Revenue &amp; Realized / Expected Profit</h3>
+            <div style="margin-bottom:8px;font-size:11.5px;color:var(--muted);">Shown separately: Invoiced Sales · Realized Profit (settled, complete cost) · Expected Profit (unsettled, complete cost) · Incomplete</div>
+            ${arr(ch.monthly_revenue_profit).map(function (r) {
+              return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px;"><b>${esc(r.month)}</b><span>Sales: <b>USD ${esc(fmtUsd(r.invoiced_sales_usd || r.revenue_usd))}</b> · Cash: <span style="color:var(--ok)">USD ${esc(fmtUsd(r.verified_cash_usd || 0))}</span></span></div>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);">
+                  <span>Realized: <b style="color:var(--gold)">USD ${esc(fmtUsd(r.realized_profit_usd || 0))}</b></span>
+                  <span>Expected: <b style="color:var(--info)">USD ${esc(fmtUsd(r.expected_profit_usd || 0))}</b></span>
+                  <span>Incomplete: <b style="color:var(--warn)">${esc(r.incomplete_cost_count || 0)} (USD ${esc(fmtUsd(r.incomplete_cost_value_usd || 0))})</b></span>
+                </div>
+              </div>`;
+            }).join("") || '<p style="color:var(--muted);">No data available yet.</p>'}
+          </div>` : ""}
           <div class="card"><h3>Sales Pipeline Funnel</h3>${renderBarChart(ch.pipeline_funnel, "stage", "count", function (v, r) { return v + " ($" + fmtUsd(r.value_usd) + ")"; })}</div>
           <div class="card"><h3>Country-Wise Export Orders</h3>${renderBarChart(ch.country_sales, "country", "orders_count", function (v, r) { return r.total_usd != null ? (v + " ($" + fmtUsd(r.total_usd) + ")") : (v + " orders"); })}</div>
           <div class="card"><h3>Inventory Distribution</h3>${renderBarChart(ch.inventory_distribution, "status", "count", function (v, r) { return r.category + ": " + v; })}</div>
@@ -1474,25 +1486,28 @@
           </div>
         </div>
         ${fin ? `
-          ${fin.has_incomplete_costs ? `<div class="alert alert--warn" data-test="incomplete-cost-warning"><b>Incomplete Cost Data (${esc(fin.incomplete_cost_count)}):</b> ${arr(fin.incomplete_cost_deals).map(function (d) { return esc(d.order_no) + " (" + esc(d.reason) + ")"; }).join(" · ")}</div>` : ""}
+          ${fin.has_incomplete_costs ? `<div class="alert alert--warn" data-test="incomplete-cost-warning"><b>Cost Incomplete (${esc(fin.incomplete_cost_count)} order(s), USD ${esc(fmtUsd(fin.incomplete_cost_value_usd || 0))}):</b> Excluded from confirmed profit &amp; margin. ${arr(fin.incomplete_cost_deals).map(function (d) { return esc(d.order_no) + " (" + esc(d.reason) + ")"; }).join(" · ")}</div>` : ""}
           <div class="card grid-5">
             <div><div class="kpi__lbl">Quoted Revenue</div><div class="kpi__val" data-test="fin-quoted-revenue">USD ${esc(fmtUsd(fin.quoted_revenue_usd))}</div></div>
             <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val" data-test="fin-invoiced-sales">USD ${esc(fmtUsd(fin.invoiced_sales_usd))}</div></div>
             <div><div class="kpi__lbl">Verified Cash Received</div><div class="kpi__val" style="color:var(--ok)" data-test="fin-verified-cash">USD ${esc(fmtUsd(fin.cash_received_usd))}</div></div>
             <div><div class="kpi__lbl">Outstanding Balance</div><div class="kpi__val" style="color:var(--warn)" data-test="fin-outstanding">USD ${esc(fmtUsd(fin.outstanding_usd))}</div></div>
-            <div><div class="kpi__lbl">Cost of Goods Sold</div><div class="kpi__val" data-test="fin-cogs">USD ${esc(fmtUsd(fin.cogs_usd))}</div></div>
+            <div><div class="kpi__lbl">Confirmed COGS</div><div class="kpi__val" data-test="fin-cogs">USD ${esc(fmtUsd(fin.cogs_usd))}</div></div>
             <div><div class="kpi__lbl">Direct Expenses</div><div class="kpi__val" data-test="fin-direct-expenses">USD ${esc(fmtUsd(fin.direct_expenses_usd))}</div></div>
-            <div><div class="kpi__lbl">Expected Profit</div><div class="kpi__val" data-test="fin-expected-profit">USD ${esc(fmtUsd(fin.expected_profit_usd))}</div></div>
-            <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold" data-test="fin-realized-profit">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div></div>
-            <div><div class="kpi__lbl">Profit Margin %</div><div class="kpi__val kpi__val--gold" data-test="fin-profit-margin">${esc(fin.profit_margin_pct || "0.00")}%</div></div>
+            <div><div class="kpi__lbl">Expected Profit (Unsettled)</div><div class="kpi__val" style="color:var(--info)" data-test="fin-expected-profit">USD ${esc(fmtUsd(fin.expected_profit_usd))}</div><div class="kpi__sub">Margin: ${esc(fin.expected_margin_pct || "0.00")}%</div></div>
+            <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold" data-test="fin-realized-profit">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div><div class="kpi__sub">Margin: <span data-test="fin-profit-margin">${esc(fin.profit_margin_pct || "0.00")}%</span></div></div>
+            <div><div class="kpi__lbl">Incomplete Cost Deals</div><div class="kpi__val" style="color:var(--warn)" data-test="fin-incomplete-count">${esc(fin.incomplete_cost_count || 0)}</div><div class="kpi__sub" data-test="fin-incomplete-value">USD ${esc(fmtUsd(fin.incomplete_cost_value_usd || 0))}</div></div>
           </div>
           ${arr(fin.deal_breakdown).length ? `
             <div class="card tbl-wrap" data-test="tbl-deal-profit">
               <h3>Deal-Level Profitability Breakdown (${fin.deal_breakdown.length})</h3>
               <table>
-                <thead><tr><th>Order / Deal</th><th>Customer</th><th>Invoiced</th><th>Paid</th><th>COGS</th><th>Direct Exp</th><th>Realized Profit</th><th>Margin %</th><th>Cost Status</th></tr></thead>
+                <thead><tr><th>Order / Deal</th><th>Customer</th><th>Invoiced</th><th>Paid</th><th>COGS</th><th>Direct Exp</th><th>Expected / Realized</th><th>Margin %</th><th>Cost Status &amp; Action</th></tr></thead>
                 <tbody>
                   ${fin.deal_breakdown.map(function (b) {
+                    var profCell = !b.cost_complete
+                      ? `<span style="color:var(--warn);font-weight:600;">Excluded</span><br><small style="color:var(--muted)">Cost Incomplete</small>`
+                      : `<b style="color:var(--gold)">Realized: USD ${esc(fmtUsd(b.realized_profit_usd))}</b><br><small style="color:var(--info)">Expected: USD ${esc(fmtUsd(b.expected_profit_usd))}</small>`;
                     return `<tr>
                       <td><b>${esc(b.order_no)}</b>${b.deal_no ? "<br><small>" + esc(b.deal_no) + "</small>" : ""}</td>
                       <td>${esc(b.customer_name)}</td>
@@ -1500,9 +1515,12 @@
                       <td style="color:var(--ok)">USD ${esc(fmtUsd(b.verified_paid_usd))}</td>
                       <td>USD ${esc(fmtUsd(b.cogs_usd))}</td>
                       <td>USD ${esc(fmtUsd(b.direct_expenses_usd))}</td>
-                      <td><b style="color:var(--gold)">USD ${esc(fmtUsd(b.realized_profit_usd))}</b><br><small style="color:var(--muted)">Exp: USD ${esc(fmtUsd(b.expected_profit_usd))}</small></td>
-                      <td><b>${esc(b.margin_pct)}%</b></td>
-                      <td>${b.cost_complete ? '<span class="pill pill--ok">Complete</span>' : `<span class="pill pill--warn">Incomplete</span><br><small style="color:var(--warn)">${esc(b.warning)}</small>`}</td>
+                      <td>${profCell}</td>
+                      <td>${b.cost_complete ? `<b>${esc(b.margin_pct)}%</b>` : '<span style="color:var(--warn)">—</span>'}</td>
+                      <td>
+                        ${b.cost_complete ? '<span class="pill pill--ok">Complete</span>' : `<span class="pill pill--warn">Cost Incomplete</span><br><small style="color:var(--warn)">${esc(b.warning)}</small>`}
+                        ${can("reports.profit") ? `<div style="margin-top:4px;"><button class="btn btn--sm btn-edit-cost" data-oid="${esc(b.order_id)}" data-ono="${esc(b.order_no)}">${b.cost_complete ? "Adjust Cost" : "Complete Cost"}</button></div>` : ""}
+                      </td>
                     </tr>`;
                   }).join("")}
                 </tbody>
@@ -1667,7 +1685,7 @@
           </div>
         ` : ""}
         <div class="grid-2">
-          ${fin ? `<div class="card tbl-wrap"><h3>Sales &amp; Profitability (${esc(rf.group_by)})</h3><table><thead><tr><th>Period</th><th>Orders</th><th>Sales</th><th>COGS</th><th>Profit</th></tr></thead><tbody>${arr(rep.sales_series).map(function (s) { return `<tr><td><b>${esc(s.period)}</b></td><td>${esc(s.orders)}</td><td>USD ${esc(fmtUsd(s.sales_usd))}</td><td>USD ${esc(fmtUsd(s.cogs_usd))}</td><td style="color:var(--gold)">USD ${esc(fmtUsd(s.profit_usd))}</td></tr>`; }).join("") || '<tr><td colspan="5" style="color:var(--muted);">No sales in range.</td></tr>'}</tbody></table></div>` : ""}
+          ${fin ? `<div class="card tbl-wrap"><h3>Sales &amp; Profitability (${esc(rf.group_by)})</h3><table><thead><tr><th>Period</th><th>Orders</th><th>Invoiced</th><th>Verified Cash</th><th>Outstanding</th><th>Expected Profit</th><th>Realized Profit</th><th>Incomplete</th></tr></thead><tbody>${arr(rep.sales_series).map(function (s) { return `<tr><td><b>${esc(s.period)}</b></td><td>${esc(s.orders)}</td><td>USD ${esc(fmtUsd(s.sales_usd))}</td><td style="color:var(--ok)">USD ${esc(fmtUsd(s.verified_cash_usd || 0))}</td><td style="color:var(--warn)">USD ${esc(fmtUsd(s.outstanding_usd || 0))}</td><td style="color:var(--info)">USD ${esc(fmtUsd(s.expected_profit_usd || 0))}</td><td style="color:var(--gold)">USD ${esc(fmtUsd(s.realized_profit_usd || 0))}</td><td>${esc(s.incomplete_cost_count || 0)}</td></tr>`; }).join("") || '<tr><td colspan="8" style="color:var(--muted);">No sales in range.</td></tr>'}</tbody></table></div>` : ""}
           <div class="card tbl-wrap"><h3>Country-Wise Export Performance</h3><table><thead><tr><th>Country</th><th>Orders</th>${fin ? "<th>Sales USD</th>" : ""}</tr></thead><tbody>${arr(rep.country_performance).map(function (c) { return `<tr><td><b>${esc(c.country)}</b></td><td>${esc(c.orders_count)}</td>${fin ? `<td>USD ${esc(fmtUsd(c.sales_usd))}</td>` : ""}</tr>`; }).join("") || '<tr><td colspan="3" style="color:var(--muted);">No orders yet.</td></tr>'}</tbody></table></div>
           <div class="card tbl-wrap"><h3>Employee Performance</h3><table><thead><tr><th>Employee</th><th>Role</th><th>Leads</th><th>Deals</th><th>Won</th></tr></thead><tbody>${arr(rep.employee_performance).map(function (e) { return `<tr><td><b>${esc(e.name)}</b></td><td><span class="pill">${esc(e.role)}</span></td><td>${esc(e.leads)}</td><td>${esc(e.deals)}</td><td style="color:var(--ok)">${esc(e.won_deals)}</td></tr>`; }).join("")}</tbody></table></div>
           <div class="card tbl-wrap"><h3>Lead Source Performance</h3><table><thead><tr><th>Source</th><th>Total Leads</th><th>Converted</th></tr></thead><tbody>${arr(rep.lead_sources).map(function (l) { return `<tr><td><b>${esc(l.source)}</b></td><td>${esc(l.total)}</td><td>${esc(l.converted)}</td></tr>`; }).join("") || '<tr><td colspan="3" style="color:var(--muted);">No leads.</td></tr>'}</tbody></table></div>
@@ -2693,6 +2711,41 @@
         };
       });
       var bNewExp = document.getElementById("btn-new-exp");
+      document.querySelectorAll(".btn-edit-cost").forEach(function (b) {
+        b.onclick = function () {
+          var oid = b.getAttribute("data-oid");
+          var ono = b.getAttribute("data-ono");
+          openModalHtml(`
+            <h3>Historical Acquisition Cost Snapshot · ${esc(ono)}</h3>
+            <p style="color:var(--muted);font-size:12.5px;">All historical cost adjustments are permanently audited and never overwritten by future inventory edits.</p>
+            <form id="m-cost-form">
+              <div class="grid-2">
+                <div><label class="lbl">Purchase Amount</label><input class="inp" name="original_purchase_amount" type="number" step="0.01" placeholder="e.g. 2250000" /></div>
+                <div><label class="lbl">Currency</label><select class="inp" name="original_purchase_currency"><option value="JPY">JPY</option><option value="USD">USD</option></select></div>
+                <div><label class="lbl">Exchange Rate (JPY per USD)</label><input class="inp" name="exchange_rate" type="number" step="0.01" placeholder="Required for JPY (e.g. 150.00)" /></div>
+                <div><label class="lbl">Rate Date</label><input class="inp" name="exchange_rate_date" type="date" value="${new Date().toISOString().slice(0,10)}" /></div>
+                <div><label class="lbl">Cost Allocation</label><input class="inp" name="cost_allocation" value="100%" /></div>
+                <div><label class="lbl">Stock ID (optional)</label><input class="inp" name="stock_id" placeholder="e.g. JPDC09031" /></div>
+              </div>
+              <div style="margin-top:10px;"><label><input type="checkbox" name="authorized_zero_cost" value="1" /> Authorized Zero Acquisition Cost (requires justification note)</label></div>
+              <div style="margin-top:10px;"><label class="lbl">Audit Notes *</label><input class="inp" name="notes" placeholder="Reason for cost snapshot / adjustment" required /></div>
+              <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;"><button type="button" class="btn" id="m-close">Cancel</button><button type="submit" class="btn btn--gold">Save Audited Cost</button></div>
+            </form>
+          `);
+          document.getElementById("m-close").onclick = closeModal;
+          document.getElementById("m-cost-form").onsubmit = async function (e) {
+            e.preventDefault();
+            var fd = Object.fromEntries(new FormData(e.target).entries());
+            fd.authorized_zero_cost = !!e.target.querySelector('[name="authorized_zero_cost"]').checked;
+            try {
+              await api("/api/crm/orders/" + encodeURIComponent(oid) + "/cost-snapshots", { method: "POST", body: JSON.stringify(fd) });
+              toast("Historical cost snapshot saved & audited");
+              closeModal();
+              loadRouteData();
+            } catch (err) { alert(err.message); }
+          };
+        };
+      });
       if (bNewExp) bNewExp.onclick = function () {
         var ords = (S.data.orders && S.data.orders.items) || [];
         openModalHtml(`

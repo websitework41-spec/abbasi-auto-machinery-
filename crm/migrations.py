@@ -576,6 +576,35 @@ MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at DESC);
         """
     ),
+    (
+        2,
+        "order_cost_snapshots",
+        """
+        CREATE TABLE IF NOT EXISTS order_cost_snapshots (
+            id TEXT PRIMARY KEY,
+            order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+            deal_id TEXT DEFAULT NULL,
+            inventory_id TEXT DEFAULT NULL,
+            stock_id TEXT DEFAULT '',
+            vehicle_label TEXT DEFAULT '',
+            original_purchase_amount TEXT DEFAULT NULL,
+            original_purchase_currency TEXT NOT NULL DEFAULT 'JPY',
+            exchange_rate TEXT DEFAULT NULL,
+            exchange_rate_date TEXT DEFAULT '',
+            exchange_rate_direction TEXT NOT NULL DEFAULT 'JPY_PER_USD',
+            acquisition_cost_usd TEXT DEFAULT NULL,
+            cost_allocation TEXT NOT NULL DEFAULT '100%',
+            authorized_zero_cost INTEGER NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'quote_convert',
+            notes TEXT DEFAULT '',
+            recorded_by TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_ocs_order ON order_cost_snapshots(order_id);
+        CREATE INDEX IF NOT EXISTS idx_ocs_inventory ON order_cost_snapshots(inventory_id);
+        """
+    ),
 ]
 
 

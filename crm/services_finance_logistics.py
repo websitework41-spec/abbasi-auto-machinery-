@@ -365,11 +365,135 @@ def record_expense(payload: dict, actor: dict, db_path: str = None) -> dict:
         return row_to_dict(conn.execute("SELECT * FROM expenses WHERE id = ?", (eid,)).fetchone())
 
 
+def save_order_cost_snapshot(order_id: str, payload: dict, actor: dict, db_path: str = None) -> dict:
+    """
+    Authorized, audited historical acquisition-cost adjustment for an order.
+    Preserves original currency, purchase amount, exchange rate, direction, date, and allocation.
+    Never uses a silent fallback exchange rate.
+    """
+    now = utc_now_iso()
+    auth_zero = 1 if payload.get("authorized_zero_cost") else 0
+    currency = (payload.get("original_purchase_currency") or "JPY").strip().upper()
+    direction = (payload.get("exchange_rate_direction") or ("USD_PER_USD" if currency == "USD" else "JPY_PER_USD")).strip().upper()
+    fx_date = (payload.get("exchange_rate_date") or "").strip()
+    allocation = (payload.get("cost_allocation") or "100%").strip()
+    notes = (payload.get("notes") or "").strip()
+    inv_id = (payload.get("inventory_id") or "").strip() or None
+    stock_id = (payload.get("stock_id") or "").strip()
+    vehicle_label = (payload.get("vehicle_label") or "").strip()
+
+    raw_amt = str(payload.get("original_purchase_amount") if payload.get("original_purchase_amount") is not None else "").strip()
+    raw_fx = str(payload.get("exchange_rate") if payload.get("exchange_rate") is not None else "").strip()
+    raw_usd = str(payload.get("acquisition_cost_usd") if payload.get("acquisition_cost_usd") is not None else "").strip()
+
+    amt_dec = to_decimal(raw_amt) if raw_amt != "" else None
+    fx_dec = to_decimal(raw_fx) if raw_fx != "" else None
+
+    if auth_zero:
+        amt_str = "0.00"
+        fx_str = str(fx_dec) if (fx_dec is not None and fx_dec > 0) else ""
+        usd_str = "0.00"
+    elif raw_usd != "" and to_decimal(raw_usd) > 0:
+        usd_dec = round_usd(raw_usd)
+        amt_str = str(amt_dec) if amt_dec is not None else str(usd_dec)
+        fx_str = str(fx_dec) if (fx_dec is not None and fx_dec > 0) else ("1.00" if currency == "USD" else "")
+        usd_str = f"{usd_dec:.2f}"
+    elif amt_dec is not None and amt_dec > 0:
+        if currency == "USD":
+            fx_dec = fx_dec if (fx_dec is not None and fx_dec > 0) else Decimal("1.00")
+            usd_str = f"{round_usd(amt_dec):.2f}"
+            amt_str = f"{round_usd(amt_dec):.2f}"
+            fx_str = str(fx_dec)
+        else:
+            if fx_dec is None or fx_dec <= 0:
+                raise ValueError("Exchange rate is required for non-USD purchase amounts (no silent fallback allowed).")
+            if direction == "USD_PER_UNIT":
+                usd_str = f"{round_usd(amt_dec * fx_dec):.2f}"
+            else:
+                usd_str = f"{round_usd(amt_dec / fx_dec):.2f}"
+            amt_str = str(amt_dec)
+            fx_str = str(fx_dec)
+    else:
+        raise ValueError("Provide a positive acquisition cost, or explicitly enable Authorized Zero Cost.")
+
+    with transaction(db_path) as conn:
+        order = row_to_dict(conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone())
+        if not order:
+            raise ValueError("Order not found.")
+        if inv_id and not stock_id:
+            inv_row = row_to_dict(conn.execute("SELECT stock_id, year, make, model FROM inventory WHERE id = ?", (inv_id,)).fetchone())
+            if inv_row:
+                stock_id = inv_row["stock_id"]
+                vehicle_label = vehicle_label or f"{inv_row['year']} {inv_row['make']} {inv_row['model']}".strip()
+
+        existing = None
+        if payload.get("id"):
+            existing = row_to_dict(conn.execute("SELECT * FROM order_cost_snapshots WHERE id = ? AND order_id = ?", (payload["id"], order_id)).fetchone())
+        elif inv_id:
+            existing = row_to_dict(conn.execute("SELECT * FROM order_cost_snapshots WHERE order_id = ? AND inventory_id = ?", (order_id, inv_id)).fetchone())
+
+        if existing:
+            snap_id = existing["id"]
+            old_usd = existing.get("acquisition_cost_usd")
+            conn.execute(
+                """
+                UPDATE order_cost_snapshots
+                SET stock_id = ?, vehicle_label = ?, original_purchase_amount = ?, original_purchase_currency = ?,
+                    exchange_rate = ?, exchange_rate_date = ?, exchange_rate_direction = ?,
+                    acquisition_cost_usd = ?, cost_allocation = ?, authorized_zero_cost = ?,
+                    source = 'manual_adjustment', notes = ?, recorded_by = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    stock_id or existing["stock_id"], vehicle_label or existing["vehicle_label"],
+                    amt_str, currency, fx_str or None, fx_date or now[:10], direction,
+                    usd_str, allocation, auth_zero, notes, actor["id"], now, snap_id,
+                ),
+            )
+            action = "Historical Cost Adjusted"
+            summary = f"{order['order_no']} ({stock_id or snap_id}): USD {old_usd or 'INCOMPLETE'} -> USD {usd_str} ({currency} {amt_str} @ {fx_str or 'N/A'}, auth_zero={auth_zero})"
+        else:
+            snap_id = f"OCS-{uuid.uuid4().hex[:10].upper()}"
+            conn.execute(
+                """
+                INSERT INTO order_cost_snapshots (
+                    id, order_id, deal_id, inventory_id, stock_id, vehicle_label,
+                    original_purchase_amount, original_purchase_currency,
+                    exchange_rate, exchange_rate_date, exchange_rate_direction,
+                    acquisition_cost_usd, cost_allocation, authorized_zero_cost,
+                    source, notes, recorded_by, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual_adjustment', ?, ?, ?, ?)
+                """,
+                (
+                    snap_id, order_id, order.get("deal_id"), inv_id, stock_id, vehicle_label,
+                    amt_str, currency, fx_str or None, fx_date or now[:10], direction,
+                    usd_str, allocation, auth_zero, notes, actor["id"], now, now,
+                ),
+            )
+            action = "Historical Cost Snapshot Recorded"
+            summary = f"{order['order_no']} ({stock_id or 'Order'}): USD {usd_str} ({currency} {amt_str} @ {fx_str or 'N/A'}, auth_zero={auth_zero})"
+
+        log_audit(
+            conn,
+            actor_id=actor["id"],
+            actor_name=actor["name"],
+            actor_role=actor["role"],
+            category="Finance",
+            action=action,
+            entity_type="order_cost_snapshot",
+            entity_id=snap_id,
+            summary=summary,
+        )
+        return row_to_dict(conn.execute("SELECT * FROM order_cost_snapshots WHERE id = ?", (snap_id,)).fetchone())
+
+
 def _compute_order_financials(conn, order: dict, all_expenses: list) -> dict:
     """
-    Compute accurate per-order/deal profitability using historical FX rates.
-    Prevents double-counting Purchase expenses when inventory acquisition cost is already set,
-    and flags missing purchase costs instead of silently treating them as zero.
+    Compute accurate per-order/deal profitability using frozen historical cost snapshots.
+    - Never silently substitutes missing acquisition cost or missing exchange rate with zero/150.00.
+    - Distinguishes authorized_zero_cost from missing cost.
+    - Excludes incomplete-cost orders from confirmed expected/realized profit & margin.
+    - Prevents double-counting explicit Purchase expenses against snapshots/inventory cost.
     """
     oid = order["id"]
     did = order.get("deal_id")
@@ -394,20 +518,18 @@ def _compute_order_financials(conn, order: dict, all_expenses: list) -> dict:
     ).fetchone()
     verified_paid_usd = round_usd(paid_row["s"])
 
-    # Collect linked vehicles from quote_lines, deal_units, or expenses
-    inv_ids = set()
-    quote_line_costs = {}
-    quote_fx = Decimal("150.00")
+    # Load frozen historical cost snapshots for this order
+    snapshots = rows_to_dicts(
+        conn.execute("SELECT * FROM order_cost_snapshots WHERE order_id = ? ORDER BY created_at ASC", (oid,)).fetchall()
+    )
+    snap_by_inv = {s["inventory_id"]: s for s in snapshots if s.get("inventory_id")}
+    order_level_snaps = [s for s in snapshots if not s.get("inventory_id")]
+
+    # Collect linked vehicles from snapshots, quote_lines, or deal_units
+    inv_ids = set(snap_by_inv.keys())
     if qid:
-        q_row = conn.execute("SELECT fx_rate_jpy_per_usd FROM quotes WHERE id = ?", (qid,)).fetchone()
-        if q_row and q_row["fx_rate_jpy_per_usd"]:
-            fx_q = to_decimal(q_row["fx_rate_jpy_per_usd"])
-            if fx_q > 0:
-                quote_fx = fx_q
-        for ql in conn.execute("SELECT inventory_id, cost_jpy FROM quote_lines WHERE quote_id = ? AND inventory_id IS NOT NULL", (qid,)).fetchall():
+        for ql in conn.execute("SELECT inventory_id FROM quote_lines WHERE quote_id = ? AND inventory_id IS NOT NULL", (qid,)).fetchall():
             inv_ids.add(ql["inventory_id"])
-            if ql["cost_jpy"] and to_decimal(ql["cost_jpy"]) > 0:
-                quote_line_costs[ql["inventory_id"]] = to_decimal(ql["cost_jpy"])
     if did:
         for du in conn.execute("SELECT inventory_id FROM deal_units WHERE deal_id = ?", (did,)).fetchall():
             inv_ids.add(du["inventory_id"])
@@ -435,27 +557,55 @@ def _compute_order_financials(conn, order: dict, all_expenses: list) -> dict:
     missing_cost_reasons = []
     if inv_ids:
         for iid in sorted(inv_ids):
+            snap = snap_by_inv.get(iid)
+            if snap:
+                if snap.get("authorized_zero_cost"):
+                    continue
+                if snap.get("acquisition_cost_usd") is not None and str(snap.get("acquisition_cost_usd")).strip() != "":
+                    cogs_usd += round_usd(snap["acquisition_cost_usd"])
+                    continue
+                # Snapshot exists but cost or FX rate was missing when frozen -> check explicit Purchase expense
+                if iid in purchase_exp_by_inv:
+                    cogs_usd += round_usd(purchase_exp_by_inv[iid])
+                    continue
+                if unassigned_purchase_usd > 0:
+                    continue
+                lbl = snap.get("stock_id") or snap.get("vehicle_label") or iid
+                if snap.get("original_purchase_amount") and not snap.get("exchange_rate"):
+                    missing_cost_reasons.append(f"Missing exchange rate for {lbl}")
+                else:
+                    missing_cost_reasons.append(f"Missing acquisition cost for {lbl}")
+                continue
+
+            # Legacy fallback when no snapshot row exists for this vehicle
             if iid in purchase_exp_by_inv:
-                # Explicit Purchase expense for this vehicle supersedes inventory.purchase_cost_jpy to prevent double counting
                 cogs_usd += round_usd(purchase_exp_by_inv[iid])
                 continue
             inv_row = row_to_dict(conn.execute("SELECT stock_id, make, model, purchase_cost_jpy, purchase_fx_rate FROM inventory WHERE id = ?", (iid,)).fetchone())
-            cost_jpy = to_decimal(inv_row["purchase_cost_jpy"]) if inv_row else Decimal("0")
-            fx_rate = to_decimal(inv_row["purchase_fx_rate"]) if (inv_row and inv_row.get("purchase_fx_rate")) else Decimal("150.00")
-            if cost_jpy <= 0 and iid in quote_line_costs:
-                cost_jpy = quote_line_costs[iid]
-                fx_rate = quote_fx
+            raw_jpy = str(inv_row.get("purchase_cost_jpy") or "").strip() if inv_row else ""
+            raw_fx = str(inv_row.get("purchase_fx_rate") or "").strip() if inv_row else ""
+            cost_jpy = to_decimal(raw_jpy) if raw_jpy else Decimal("0")
+            fx_rate = to_decimal(raw_fx) if raw_fx else Decimal("0")
             if cost_jpy > 0 and fx_rate > 0:
-                if unassigned_purchase_usd > 0:
-                    # Prefer explicit order/deal Purchase expense over inventory fallback to prevent double counting
-                    pass
-                else:
+                if unassigned_purchase_usd <= 0:
                     cogs_usd += round_usd(cost_jpy / fx_rate)
+            elif cost_jpy > 0 and fx_rate <= 0:
+                if unassigned_purchase_usd <= 0:
+                    lbl = f"{inv_row['stock_id']} ({inv_row['make']} {inv_row['model']})" if inv_row else iid
+                    missing_cost_reasons.append(f"Missing exchange rate for {lbl}")
             else:
                 if unassigned_purchase_usd <= 0:
-                    label = f"{inv_row['stock_id']} ({inv_row['make']} {inv_row['model']})" if inv_row else iid
-                    missing_cost_reasons.append(f"Missing acquisition cost for {label}")
+                    lbl = f"{inv_row['stock_id']} ({inv_row['make']} {inv_row['model']})" if inv_row else iid
+                    missing_cost_reasons.append(f"Missing acquisition cost for {lbl}")
         cogs_usd += round_usd(unassigned_purchase_usd)
+    elif order_level_snaps:
+        for s in order_level_snaps:
+            if s.get("authorized_zero_cost"):
+                continue
+            if s.get("acquisition_cost_usd") is not None and str(s.get("acquisition_cost_usd")).strip() != "":
+                cogs_usd += round_usd(s["acquisition_cost_usd"])
+            else:
+                missing_cost_reasons.append(f"Incomplete cost snapshot ({s.get('stock_id') or s['id']})")
     else:
         if unassigned_purchase_usd > 0:
             cogs_usd += round_usd(unassigned_purchase_usd)
@@ -463,18 +613,25 @@ def _compute_order_financials(conn, order: dict, all_expenses: list) -> dict:
             missing_cost_reasons.append("No linked vehicle or Purchase cost recorded")
 
     direct_exp_usd = round_usd(sum((to_decimal(e["amount_usd"]) for e in direct_exps), Decimal("0")))
+    cost_complete = len(missing_cost_reasons) == 0
     total_cost_usd = round_usd(cogs_usd + direct_exp_usd)
-    expected_profit_usd = round_usd(invoiced_usd - total_cost_usd)
 
-    is_realized = (
+    is_settled = (
         order["status"] in ("Paid", "In Fulfillment", "Shipped", "Delivered")
         and not order.get("needs_review")
         and invoiced_usd > 0
         and verified_paid_usd >= invoiced_usd
     )
-    realized_profit_usd = expected_profit_usd if is_realized else Decimal("0.00")
-    margin_base = invoiced_usd if invoiced_usd > 0 else Decimal("0.00")
-    margin_pct = round(float(expected_profit_usd / margin_base * 100), 2) if margin_base > 0 else 0.0
+
+    if cost_complete:
+        computed_profit = round_usd(invoiced_usd - total_cost_usd)
+        expected_profit_usd = f"{computed_profit:.2f}" if not is_settled else "0.00"
+        realized_profit_usd = f"{computed_profit:.2f}" if is_settled else "0.00"
+        margin_pct = f"{round(float(computed_profit / invoiced_usd * 100), 2):.2f}" if invoiced_usd > 0 else "0.00"
+    else:
+        expected_profit_usd = None
+        realized_profit_usd = None
+        margin_pct = None
 
     deal_no = ""
     if did:
@@ -497,12 +654,14 @@ def _compute_order_financials(conn, order: dict, all_expenses: list) -> dict:
         "cogs_usd": f"{cogs_usd:.2f}",
         "direct_expenses_usd": f"{direct_exp_usd:.2f}",
         "total_cost_usd": f"{total_cost_usd:.2f}",
-        "expected_profit_usd": f"{expected_profit_usd:.2f}",
-        "realized_profit_usd": f"{realized_profit_usd:.2f}",
-        "margin_pct": f"{margin_pct:.2f}",
-        "is_realized": is_realized,
-        "cost_complete": len(missing_cost_reasons) == 0,
+        "expected_profit_usd": expected_profit_usd,
+        "realized_profit_usd": realized_profit_usd,
+        "margin_pct": margin_pct,
+        "is_realized": is_settled and cost_complete,
+        "is_settled": is_settled,
+        "cost_complete": cost_complete,
         "warning": "; ".join(missing_cost_reasons),
+        "cost_snapshots": snapshots,
         "created_at": order["created_at"],
         "linked_expense_ids": [e["id"] for e in linked_expenses],
     }
@@ -510,9 +669,11 @@ def _compute_order_financials(conn, order: dict, all_expenses: list) -> dict:
 
 def get_management_financial_summary(db_path: str = None) -> dict:
     """
-    Management reporting summary with accurate deal-level COGS + direct expense deduction.
-    Never double-counts Proforma + Commercial Invoice on the same order, and never double-counts
-    Purchase expenses with inventory acquisition cost.
+    Management reporting summary strictly separating:
+    - All invoiced sales / verified cash / outstanding balance / known expenses
+    - Expected profit (complete-cost UNSETTLED orders only)
+    - Realized profit (complete-cost 100% SETTLED non-reversed orders only)
+    - Incomplete-cost orders (excluded from confirmed profit & margin)
     """
     with readonly(db_path) as conn:
         quoted_row = conn.execute(
@@ -524,10 +685,16 @@ def get_management_financial_summary(db_path: str = None) -> dict:
         all_expenses = rows_to_dicts(conn.execute("SELECT * FROM expenses").fetchall())
 
         invoiced_sales = Decimal("0.00")
-        total_cogs = Decimal("0.00")
+        confirmed_cogs = Decimal("0.00")
+        known_cogs_incomplete = Decimal("0.00")
         total_direct_exp = Decimal("0.00")
+
+        expected_rev = Decimal("0.00")
+        expected_profit = Decimal("0.00")
         realized_rev = Decimal("0.00")
         realized_profit = Decimal("0.00")
+        incomplete_value = Decimal("0.00")
+
         linked_exp_ids = set()
         deal_breakdown = []
         incomplete_cost_deals = []
@@ -537,20 +704,28 @@ def get_management_financial_summary(db_path: str = None) -> dict:
             deal_breakdown.append({k: v for k, v in od.items() if k != "linked_expense_ids"})
             linked_exp_ids.update(od["linked_expense_ids"])
             invoiced_sales += round_usd(od["invoiced_usd"])
-            total_cogs += round_usd(od["cogs_usd"])
             total_direct_exp += round_usd(od["direct_expenses_usd"])
-            if od["is_realized"]:
-                realized_rev += round_usd(od["invoiced_usd"])
-                realized_profit += round_usd(od["realized_profit_usd"])
-            if not od["cost_complete"]:
+
+            if od["cost_complete"]:
+                confirmed_cogs += round_usd(od["cogs_usd"])
+                if od["is_settled"]:
+                    realized_rev += round_usd(od["invoiced_usd"])
+                    realized_profit += round_usd(od["realized_profit_usd"])
+                else:
+                    expected_rev += round_usd(od["invoiced_usd"])
+                    expected_profit += round_usd(od["expected_profit_usd"])
+            else:
+                known_cogs_incomplete += round_usd(od["cogs_usd"])
+                incomplete_value += round_usd(od["invoiced_usd"])
                 incomplete_cost_deals.append({
+                    "order_id": od["order_id"],
                     "order_no": od["order_no"],
                     "deal_no": od["deal_no"],
                     "customer_name": od["customer_name"],
+                    "invoiced_usd": od["invoiced_usd"],
                     "reason": od["warning"],
                 })
 
-        # Include unlinked operational expenses in overall direct expenses
         unlinked_non_purchase = sum(
             (to_decimal(e["amount_usd"]) for e in all_expenses if e["id"] not in linked_exp_ids and e.get("category") != "Purchase"),
             Decimal("0"),
@@ -561,15 +736,9 @@ def get_management_financial_summary(db_path: str = None) -> dict:
         cash_received = round_usd(cash_row["s"])
         outstanding = round_usd(max(Decimal("0.00"), invoiced_sales - cash_received))
 
-        total_cost = round_usd(total_cogs + total_direct_exp)
-        expected_profit = round_usd(invoiced_sales - total_cost)
-
-        if realized_rev > 0:
-            margin_pct = round(float(realized_profit / realized_rev * 100), 2)
-        elif invoiced_sales > 0:
-            margin_pct = round(float(expected_profit / invoiced_sales * 100), 2)
-        else:
-            margin_pct = 0.0
+        total_cost = round_usd(confirmed_cogs + total_direct_exp)
+        realized_margin_pct = round(float(realized_profit / realized_rev * 100), 2) if realized_rev > 0 else 0.0
+        expected_margin_pct = round(float(expected_profit / expected_rev * 100), 2) if expected_rev > 0 else 0.0
 
         return {
             "report_label": "Management Reporting (Unaudited)",
@@ -577,16 +746,21 @@ def get_management_financial_summary(db_path: str = None) -> dict:
             "invoiced_sales_usd": f"{invoiced_sales:.2f}",
             "cash_received_usd": f"{cash_received:.2f}",
             "outstanding_usd": f"{outstanding:.2f}",
-            "cogs_usd": f"{total_cogs:.2f}",
+            "cogs_usd": f"{confirmed_cogs:.2f}",
+            "known_cogs_incomplete_usd": f"{known_cogs_incomplete:.2f}",
             "direct_expenses_usd": f"{total_direct_exp:.2f}",
             "total_expenses_usd": f"{total_direct_exp:.2f}",
             "total_cost_usd": f"{total_cost:.2f}",
+            "expected_revenue_usd": f"{expected_rev:.2f}",
             "expected_margin_usd": f"{expected_profit:.2f}",
             "expected_profit_usd": f"{expected_profit:.2f}",
+            "expected_margin_pct": f"{expected_margin_pct:.2f}",
+            "realized_revenue_usd": f"{realized_rev:.2f}",
             "realized_deal_profit_usd": f"{realized_profit:.2f}",
-            "profit_margin_pct": f"{margin_pct:.2f}",
+            "profit_margin_pct": f"{realized_margin_pct:.2f}",
             "has_incomplete_costs": len(incomplete_cost_deals) > 0,
             "incomplete_cost_count": len(incomplete_cost_deals),
+            "incomplete_cost_value_usd": f"{incomplete_value:.2f}",
             "incomplete_cost_deals": incomplete_cost_deals,
             "deal_breakdown": deal_breakdown,
         }
@@ -848,11 +1022,41 @@ def get_dashboard_data(user: dict, filters: dict, db_path: str = None) -> dict:
                 if not m:
                     continue
                 if m not in by_month:
-                    by_month[m] = {"month": m, "revenue_usd": Decimal("0.00"), "profit_usd": Decimal("0.00")}
-                by_month[m]["revenue_usd"] += round_usd(db_item["invoiced_usd"])
-                by_month[m]["profit_usd"] += round_usd(db_item["realized_profit_usd"] if db_item["is_realized"] else db_item["expected_profit_usd"])
+                    by_month[m] = {
+                        "month": m,
+                        "invoiced_sales_usd": Decimal("0.00"),
+                        "verified_cash_usd": Decimal("0.00"),
+                        "outstanding_usd": Decimal("0.00"),
+                        "expected_profit_usd": Decimal("0.00"),
+                        "realized_profit_usd": Decimal("0.00"),
+                        "incomplete_cost_count": 0,
+                        "incomplete_cost_value_usd": Decimal("0.00"),
+                    }
+                inv_a = round_usd(db_item["invoiced_usd"])
+                paid_a = round_usd(db_item["verified_paid_usd"])
+                by_month[m]["invoiced_sales_usd"] += inv_a
+                by_month[m]["verified_cash_usd"] += paid_a
+                by_month[m]["outstanding_usd"] += max(Decimal("0.00"), inv_a - paid_a)
+                if db_item["cost_complete"]:
+                    if db_item["is_settled"]:
+                        by_month[m]["realized_profit_usd"] += round_usd(db_item["realized_profit_usd"])
+                    else:
+                        by_month[m]["expected_profit_usd"] += round_usd(db_item["expected_profit_usd"])
+                else:
+                    by_month[m]["incomplete_cost_count"] += 1
+                    by_month[m]["incomplete_cost_value_usd"] += inv_a
             monthly_rev_profit = [
-                {"month": k, "revenue_usd": float(v["revenue_usd"]), "profit_usd": float(v["profit_usd"])}
+                {
+                    "month": k,
+                    "revenue_usd": float(v["invoiced_sales_usd"]),
+                    "invoiced_sales_usd": f"{v['invoiced_sales_usd']:.2f}",
+                    "verified_cash_usd": f"{v['verified_cash_usd']:.2f}",
+                    "outstanding_usd": f"{v['outstanding_usd']:.2f}",
+                    "expected_profit_usd": f"{v['expected_profit_usd']:.2f}",
+                    "realized_profit_usd": f"{v['realized_profit_usd']:.2f}",
+                    "incomplete_cost_count": v["incomplete_cost_count"],
+                    "incomplete_cost_value_usd": f"{v['incomplete_cost_value_usd']:.2f}",
+                }
                 for k, v in sorted(by_month.items())
             ]
 
@@ -1104,29 +1308,56 @@ def get_reports_analytics(filters: dict, user: dict, db_path: str = None) -> dic
                     continue
                 b = _bucket(bd.get("created_at") or "")
                 if b not in buckets:
-                    buckets[b] = {"period": b, "orders": 0, "sales_usd": Decimal("0.00"), "cogs_usd": Decimal("0.00"), "profit_usd": Decimal("0.00")}
-                buckets[b]["orders"] += 1
-                buckets[b]["sales_usd"] += round_usd(bd["invoiced_usd"])
-                buckets[b]["cogs_usd"] += round_usd(bd["cogs_usd"])
-                buckets[b]["profit_usd"] += round_usd(bd["realized_profit_usd"] if bd["is_realized"] else bd["expected_profit_usd"])
+                    buckets[b] = {
+                        "period": b,
+                        "orders": 0,
+                        "sales_usd": Decimal("0.00"),
+                        "verified_cash_usd": Decimal("0.00"),
+                        "outstanding_usd": Decimal("0.00"),
+                        "cogs_usd": Decimal("0.00"),
+                        "expected_profit_usd": Decimal("0.00"),
+                        "realized_profit_usd": Decimal("0.00"),
+                        "incomplete_cost_count": 0,
+                        "incomplete_cost_value_usd": Decimal("0.00"),
+                    }
                 inv_a = round_usd(bd["invoiced_usd"])
                 paid_a = round_usd(bd["verified_paid_usd"])
+                bal_a = max(Decimal("0.00"), inv_a - paid_a)
+                buckets[b]["orders"] += 1
+                buckets[b]["sales_usd"] += inv_a
+                buckets[b]["verified_cash_usd"] += paid_a
+                buckets[b]["outstanding_usd"] += bal_a
+                if bd["cost_complete"]:
+                    buckets[b]["cogs_usd"] += round_usd(bd["cogs_usd"])
+                    if bd["is_settled"]:
+                        buckets[b]["realized_profit_usd"] += round_usd(bd["realized_profit_usd"])
+                    else:
+                        buckets[b]["expected_profit_usd"] += round_usd(bd["expected_profit_usd"])
+                else:
+                    buckets[b]["incomplete_cost_count"] += 1
+                    buckets[b]["incomplete_cost_value_usd"] += inv_a
                 if inv_a > paid_a:
                     outstanding_orders.append({
                         "order_no": bd["order_no"],
                         "customer_name": bd["customer_name"],
                         "invoiced_usd": bd["invoiced_usd"],
                         "verified_paid_usd": bd["verified_paid_usd"],
-                        "balance_usd": f"{(inv_a - paid_a):.2f}",
+                        "balance_usd": f"{bal_a:.2f}",
                         "status": bd["status"],
+                        "cost_complete": bd["cost_complete"],
                     })
             sales_series = [
                 {
                     "period": k,
                     "orders": v["orders"],
                     "sales_usd": f"{v['sales_usd']:.2f}",
+                    "verified_cash_usd": f"{v['verified_cash_usd']:.2f}",
+                    "outstanding_usd": f"{v['outstanding_usd']:.2f}",
                     "cogs_usd": f"{v['cogs_usd']:.2f}",
-                    "profit_usd": f"{v['profit_usd']:.2f}",
+                    "expected_profit_usd": f"{v['expected_profit_usd']:.2f}",
+                    "realized_profit_usd": f"{v['realized_profit_usd']:.2f}",
+                    "incomplete_cost_count": v["incomplete_cost_count"],
+                    "incomplete_cost_value_usd": f"{v['incomplete_cost_value_usd']:.2f}",
                 }
                 for k, v in sorted(buckets.items())
             ]

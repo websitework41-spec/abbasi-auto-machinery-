@@ -9,5 +9,6 @@ storage/
 test-reports/
 crm-ui-review/
 crm-ui-review-v2/
+crm-finance-final-review/
 .pytest_cache/
 __pycache__/

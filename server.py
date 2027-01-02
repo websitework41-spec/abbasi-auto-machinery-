@@ -56,6 +56,7 @@ from crm.services_finance_logistics import (
     record_payment_proof,
     release_original_bl,
     reverse_payment,
+    save_order_cost_snapshot,
     save_private_document,
     update_shipment,
     verify_payment,
@@ -828,6 +829,14 @@ class AbbasiCRMHandler(SimpleHTTPRequestHandler):
                     return
                 oid = path.split("/")[4]
                 self.send_json(issue_commercial_invoice(oid, user, self.db_path), status=201)
+                return
+
+            if path.startswith("/api/crm/orders/") and path.endswith("/cost-snapshots"):
+                user, _ = self._require_auth("reports.profit", check_csrf=True)
+                if not user:
+                    return
+                oid = path.split("/")[4]
+                self.send_json(save_order_cost_snapshot(oid, self._read_json(), user, self.db_path), status=201)
                 return
 
             if path == "/api/crm/payments":

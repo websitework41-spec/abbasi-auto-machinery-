@@ -441,7 +441,7 @@ class AbbasiCRMTestSuite(unittest.TestCase):
             "amount_original": "1000.00", "currency_original": "USD", "fx_rate": "1",
         })
 
-        # Partial payment USD 10,000.00 -> verified cash = 10,000, outstanding = 12,500, realized profit still 0
+        # Partial payment USD 10,000.00 -> verified cash = 10,000, outstanding = 12,500, expected profit = 4,500, realized profit still 0
         _, p1 = self.sales1.request("POST", "/api/crm/payments", {
             "invoice_id": conv["invoice_id"], "amount_usd": "10000.00", "payment_ref": "PROF-PART-1",
         })
@@ -489,6 +489,109 @@ class AbbasiCRMTestSuite(unittest.TestCase):
         _, fin_warn = self.owner.request("GET", "/api/crm/reports/financial")
         self.assertTrue(fin_warn["has_incomplete_costs"])
         self.assertTrue(any(d["order_no"] == convz["order_no"] for d in fin_warn["incomplete_cost_deals"]))
+
+    def test_12_final_financial_correctness_suite_a_to_j(self):
+        from decimal import Decimal
+        _, fin_before = self.owner.request("GET", "/api/crm/reports/financial")
+        base_inc_cnt = fin_before["incomplete_cost_count"]
+        base_inc_val = Decimal(fin_before["incomplete_cost_value_usd"])
+        base_realized = Decimal(fin_before["realized_deal_profit_usd"])
+        base_expected = Decimal(fin_before["expected_profit_usd"])
+        _, cust = self.owner.request("POST", "/api/crm/customers", {"name": "Suite A-J Buyer", "country": "Kenya"})
+
+        def make_order(inv_lines, total_pay=None, terms="FOB"):
+            _, q = self.owner.request("POST", "/api/crm/quotes", {
+                "customer_id": cust["id"], "trade_terms": terms, "status": "Sent", "lines": inv_lines
+            })
+            _, c = self.owner.request("POST", f"/api/crm/quotes/{q['id']}/convert", {})
+            pid = None
+            if total_pay:
+                _, p = self.sales1.request("POST", "/api/crm/payments", {
+                    "invoice_id": c["invoice_id"], "amount_usd": total_pay, "payment_ref": f"PAY-{c['order_no']}"
+                })
+                self.finance.request("POST", f"/api/crm/payments/{p['id']}/verify", {})
+                pid = p["id"]
+            return c, pid
+
+        # A. Missing acquisition cost on a fully settled order -> excluded from realized profit & margin
+        _, v_nocost = self.owner.request("POST", "/api/crm/inventory", {
+            "stock_id": "AJ-NOCOST", "make": "Toyota", "model": "Vitz", "year": 2020,
+            "purchase_cost_jpy": "0", "purchase_fx_rate": "150.00", "sale_price_usd": "10000.00",
+        })
+        ord_a, _ = make_order([{"line_type": "Vehicle", "inventory_id": v_nocost["id"], "description": "Vitz", "quantity": 1, "unit_price_usd": "10000.00"}], "10000.00")
+
+        # B. Missing acquisition exchange rate -> NO silent 150.00 fallback
+        _, v_nofx = self.owner.request("POST", "/api/crm/inventory", {
+            "stock_id": "AJ-NOFX", "make": "Nissan", "model": "Note", "year": 2021,
+            "purchase_cost_jpy": "900000", "purchase_fx_rate": "", "sale_price_usd": "9000.00",
+        })
+        ord_b, _ = make_order([{"line_type": "Vehicle", "inventory_id": v_nofx["id"], "description": "Note", "quantity": 1, "unit_price_usd": "9000.00"}], "9000.00")
+
+        # C & D. Complete order settled, THEN inventory purchase cost & FX modified -> snapshot preserves historical USD 10,000 COGS
+        _, v_snap = self.owner.request("POST", "/api/crm/inventory", {
+            "stock_id": "AJ-SNAP", "make": "Toyota", "model": "RAV4", "year": 2022,
+            "purchase_cost_jpy": "1500000", "purchase_fx_rate": "150.00", "sale_price_usd": "15000.00",
+        })
+        ord_c, pay_c = make_order([{"line_type": "Vehicle", "inventory_id": v_snap["id"], "description": "RAV4", "quantity": 1, "unit_price_usd": "15000.00"}], "15000.00")
+        self.owner.request("POST", "/api/crm/inventory", {
+            "id": v_snap["id"], "stock_id": "AJ-SNAP", "make": "Toyota", "model": "RAV4", "year": 2022,
+            "purchase_cost_jpy": "3000000", "purchase_fx_rate": "120.00", "sale_price_usd": "15000.00",
+        })
+
+        # F. Complete UNSETTLED order -> contributes to expected_profit ONLY (not realized)
+        _, v_exp = self.owner.request("POST", "/api/crm/inventory", {
+            "stock_id": "AJ-EXP", "make": "Mazda", "model": "CX-5", "year": 2022,
+            "purchase_cost_jpy": "1200000", "purchase_fx_rate": "150.00", "sale_price_usd": "12000.00",
+        })
+        ord_f, _ = make_order([{"line_type": "Vehicle", "inventory_id": v_exp["id"], "description": "CX-5", "quantity": 1, "unit_price_usd": "12000.00"}], None)
+
+        # G. Multi-vehicle order with one missing cost -> entire order marked incomplete
+        ord_g, _ = make_order([
+            {"line_type": "Vehicle", "inventory_id": v_snap["id"], "description": "RAV4", "quantity": 1, "unit_price_usd": "15000.00"},
+            {"line_type": "Vehicle", "inventory_id": v_nocost["id"], "description": "Vitz", "quantity": 1, "unit_price_usd": "5000.00"},
+        ], "20000.00")
+
+        # E. Verify mixed orders summary
+        _, fin = self.owner.request("GET", "/api/crm/reports/financial")
+        by_id = {x["order_id"]: x for x in fin["deal_breakdown"]}
+        self.assertFalse(by_id[ord_a["order_id"]]["cost_complete"])
+        self.assertIsNone(by_id[ord_a["order_id"]]["realized_profit_usd"])
+        self.assertFalse(by_id[ord_b["order_id"]]["cost_complete"])
+        self.assertIn("exchange rate", by_id[ord_b["order_id"]]["warning"].lower())
+        self.assertTrue(by_id[ord_c["order_id"]]["cost_complete"])
+        self.assertEqual(by_id[ord_c["order_id"]]["cogs_usd"], "10000.00")
+        self.assertEqual(by_id[ord_c["order_id"]]["realized_profit_usd"], "5000.00")
+        self.assertEqual(by_id[ord_f["order_id"]]["expected_profit_usd"], "4000.00")
+        self.assertEqual(by_id[ord_f["order_id"]]["realized_profit_usd"], "0.00")
+        self.assertFalse(by_id[ord_g["order_id"]]["cost_complete"])
+        self.assertEqual(fin["incomplete_cost_count"] - base_inc_cnt, 3)
+        self.assertEqual(Decimal(fin["incomplete_cost_value_usd"]) - base_inc_val, Decimal("39000.00"))
+        self.assertEqual(Decimal(fin["realized_deal_profit_usd"]) - base_realized, Decimal("5000.00"))
+        self.assertEqual(Decimal(fin["expected_profit_usd"]) - base_expected, Decimal("4000.00"))
+
+        # H. Payment reversal after full settlement -> realized profit drops back by 5,000.00
+        self.finance.request("POST", f"/api/crm/payments/{pay_c}/reverse", {"reason": "Recall"})
+        _, fin_rev = self.owner.request("GET", "/api/crm/reports/financial")
+        self.assertEqual(Decimal(fin_rev["realized_deal_profit_usd"]) - base_realized, Decimal("0.00"))
+
+        # I. Authorized historical cost correction with audit trail (including authorized_zero_cost)
+        st_adj, adj = self.finance.request("POST", f"/api/crm/orders/{ord_a['order_id']}/cost-snapshots", {
+            "inventory_id": v_nocost["id"], "authorized_zero_cost": True, "notes": "Donated demo vehicle"
+        })
+        self.assertEqual(st_adj, 201)
+        _, aud = self.owner.request("GET", f"/api/crm/audit?q={ord_a['order_no']}")
+        self.assertTrue(len(aud["items"]) >= 1)
+
+        # J. Explicit Purchase expense on ord_b fixes missing FX without double counting
+        self.finance.request("POST", "/api/crm/expenses", {
+            "order_id": ord_b["order_id"], "inventory_id": v_nofx["id"], "category": "Purchase",
+            "description": "Settled purchase", "amount_original": "6000.00", "currency_original": "USD", "fx_rate": "1",
+        })
+        _, fin_j = self.owner.request("GET", "/api/crm/reports/financial")
+        row_b = next(x for x in fin_j["deal_breakdown"] if x["order_id"] == ord_b["order_id"])
+        self.assertTrue(row_b["cost_complete"])
+        self.assertEqual(row_b["cogs_usd"], "6000.00")
+        self.assertEqual(row_b["realized_profit_usd"], "3000.00")
 
 
 if __name__ == "__main__":
