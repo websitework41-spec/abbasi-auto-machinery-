@@ -279,8 +279,8 @@ try {
         aam_send_json(aam_financial_summary($pdo));
     }
     if ($method === 'GET' && $path === '/api/crm/reports/analytics') {
-        aam_require_auth($pdo, 'reports.profit');
-        aam_send_json(aam_analytics_report($pdo));
+        $s = aam_require_auth($pdo, 'reports.view');
+        aam_send_json(aam_analytics_report($pdo, $s['user'], $qs));
     }
     if ($method === 'GET' && preg_match('#^/api/crm/export/([^/]+)$#', $path, $m)) {
         aam_require_auth($pdo, 'reports.profit');

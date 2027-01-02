@@ -171,6 +171,35 @@ class TestPhpMysqlBackend(unittest.TestCase):
             bst, _ = cl.req("GET", "/api/crm/backups")
             self.assertEqual(bst, 403, f"Non-owner {email} should not access backups, got {bst}")
 
+    def test_14_reports_analytics_contract_filters_and_rbac(self):
+        # Owner gets full analytics & financials
+        st, rep = self.c.req("GET", "/api/crm/reports/analytics?grouping=monthly")
+        self.assertEqual(st, 200, rep)
+        self.assertTrue(rep["can_financials"])
+        self.assertEqual(rep["financials"]["invoiced_sales_usd"], "100500.00")
+        self.assertEqual(len(rep["sales_series"]), 3)
+        self.assertEqual(len(rep["country_performance"]), 5)
+        self.assertEqual(len(rep["employee_performance"]), 5)
+        self.assertEqual(len(rep["outstanding_orders"]), 2)
+
+        # Country + yearly filter modifies real SQL queries
+        st2, rep_k = self.c.req("GET", "/api/crm/reports/analytics?country=Kenya&grouping=yearly&category=machinery")
+        self.assertEqual(st2, 200, rep_k)
+        self.assertEqual(len(rep_k["country_performance"]), 1)
+        self.assertEqual(rep_k["country_performance"][0]["country"], "Kenya")
+        self.assertEqual(rep_k["sales_series"][0]["period"], "2026")
+        self.assertEqual(rep_k["sales_series"][0]["sales_usd"], "14000.00")
+        self.assertTrue(all(it["category"] == "machinery" for it in rep_k["inventory_aging"]))
+
+        # Sales role does NOT receive financial totals in analytics response
+        sc = PhpClient(BASE)
+        sl, _ = sc.req("POST", "/api/auth/login", {"email": "sales@demo.local", "password": "DemoSales!2026"})
+        self.assertEqual(sl, 200)
+        st3, rep_s = sc.req("GET", "/api/crm/reports/analytics")
+        self.assertEqual(st3, 200, rep_s)
+        self.assertFalse(rep_s["can_financials"])
+        self.assertIsNone(rep_s["financials"])
+
     def test_08_audit_trail_and_rbac_unauthenticated_blocked(self):
         st, aud = self.c.req("GET", "/api/crm/audit")
         self.assertEqual(st, 200, aud)

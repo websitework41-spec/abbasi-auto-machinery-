@@ -630,24 +630,168 @@ function aam_download_document(PDO $pdo, string $id, array $actor): void
     exit;
 }
 
-function aam_analytics_report(PDO $pdo): array
+function aam_analytics_report(PDO $pdo, array $actor = [], array $filters = []): array
 {
-    $fin = aam_financial_summary($pdo);
-    $byCountry = $pdo->query(
-        'SELECT COALESCE(NULLIF(c.country,""), "Unknown") AS country, COUNT(o.id) AS orders, COALESCE(SUM(o.total_usd),0) AS sales_usd
-         FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
-         GROUP BY country ORDER BY sales_usd DESC'
+    $role = strtolower((string)($actor['role'] ?? 'owner'));
+    $canFin = empty($actor) || in_array($role, ['owner', 'manager', 'finance'], true) || aam_has_perm($actor, 'reports.profit');
+    $dateFrom = trim((string)($filters['date_from'] ?? ''));
+    $dateTo = trim((string)($filters['date_to'] ?? ''));
+    $grouping = strtolower(trim((string)($filters['grouping'] ?? 'monthly')));
+    $staffF = trim((string)($filters['employee_id'] ?? $filters['staff_id'] ?? ''));
+    $countryF = strtolower(trim((string)($filters['country'] ?? '')));
+    $catF = strtolower(trim((string)($filters['category'] ?? '')));
+
+    $bucket = static function (string $iso) use ($grouping): string {
+        $d = substr($iso, 0, 10);
+        if ($d === '') return 'Unknown';
+        if ($grouping === 'daily') return $d;
+        if ($grouping === 'yearly') return substr($d, 0, 4);
+        if ($grouping === 'weekly') {
+            $ts = strtotime($d . 'T00:00:00Z');
+            return $ts ? gmdate('o-\WW', $ts) : substr($d, 0, 7);
+        }
+        return substr($d, 0, 7);
+    };
+
+    // Lead sources
+    $inqW = ['1=1'];
+    $inqP = [];
+    if ($dateFrom !== '') { $inqW[] = 'SUBSTR(created_at,1,10) >= ?'; $inqP[] = $dateFrom; }
+    if ($dateTo !== '') { $inqW[] = 'SUBSTR(created_at,1,10) <= ?'; $inqP[] = $dateTo; }
+    if ($staffF !== '') { $inqW[] = 'assigned_staff_id = ?'; $inqP[] = $staffF; }
+    if ($countryF !== '') { $inqW[] = 'LOWER(country) = ?'; $inqP[] = $countryF; }
+    $stLs = $pdo->prepare("SELECT COALESCE(NULLIF(source,''),'Website') AS source, COUNT(*) AS total, SUM(CASE WHEN status='Converted' THEN 1 ELSE 0 END) AS converted FROM inquiries WHERE " . implode(' AND ', $inqW) . ' GROUP BY source ORDER BY total DESC');
+    $stLs->execute($inqP);
+    $leadSources = $stLs->fetchAll();
+
+    // Inventory aging & best-selling
+    $invW = ['1=1'];
+    $invP = [];
+    if ($catF !== '') { $invW[] = 'LOWER(category) = ?'; $invP[] = $catF; }
+    $stIa = $pdo->prepare("SELECT stock_id, make, model, year, category, status, GREATEST(0, DATEDIFF(UTC_DATE(), DATE(SUBSTR(created_at,1,10)))) AS age_days, sale_price_usd FROM inventory WHERE " . implode(' AND ', $invW) . ' ORDER BY age_days DESC LIMIT 50');
+    $stIa->execute($invP);
+    $inventoryAging = $stIa->fetchAll();
+
+    $bestSelling = $pdo->query("SELECT make, model, COUNT(*) AS units_sold FROM inventory WHERE status = 'Sold' GROUP BY make, model ORDER BY units_sold DESC LIMIT 15")->fetchAll();
+
+    // Repeat customers (filtered by country when set)
+    $rcW = ["o.status != 'Cancelled'"];
+    $rcP = [];
+    if ($countryF !== '') { $rcW[] = 'LOWER(c.country) = ?'; $rcP[] = $countryF; }
+    if ($staffF !== '') { $rcW[] = 'o.assigned_staff_id = ?'; $rcP[] = $staffF; }
+    $stRc = $pdo->prepare("SELECT c.customer_code, c.name, c.country, COUNT(o.id) AS order_count, COALESCE(SUM(o.total_usd), 0) AS total_usd FROM customers c JOIN orders o ON o.customer_id = c.id WHERE " . implode(' AND ', $rcW) . ' GROUP BY c.id HAVING order_count >= 1 ORDER BY order_count DESC, total_usd DESC LIMIT 20');
+    $stRc->execute($rcP);
+    $repeatCustomers = $stRc->fetchAll();
+    if (!$canFin) {
+        foreach ($repeatCustomers as &$rc) unset($rc['total_usd']);
+    }
+
+    // Shipment performance
+    $shipmentPerf = $pdo->query('SELECT status, shipping_method, COUNT(*) AS count FROM shipments GROUP BY status, shipping_method')->fetchAll();
+
+    // Country-wise performance
+    $cpW = ["o.status != 'Cancelled'"];
+    $cpP = [];
+    if ($dateFrom !== '') { $cpW[] = 'SUBSTR(o.created_at,1,10) >= ?'; $cpP[] = $dateFrom; }
+    if ($dateTo !== '') { $cpW[] = 'SUBSTR(o.created_at,1,10) <= ?'; $cpP[] = $dateTo; }
+    if ($staffF !== '') { $cpW[] = 'o.assigned_staff_id = ?'; $cpP[] = $staffF; }
+    if ($countryF !== '') { $cpW[] = 'LOWER(c.country) = ?'; $cpP[] = $countryF; }
+    $stCp = $pdo->prepare("SELECT COALESCE(NULLIF(c.country,''),'Unspecified') AS country, COUNT(o.id) AS orders_count, COALESCE(SUM(o.total_usd), 0) AS sales_usd FROM orders o JOIN customers c ON c.id = o.customer_id WHERE " . implode(' AND ', $cpW) . ' GROUP BY country ORDER BY sales_usd DESC');
+    $stCp->execute($cpP);
+    $countryPerf = $stCp->fetchAll();
+    if (!$canFin) {
+        foreach ($countryPerf as &$cp) unset($cp['sales_usd']);
+    }
+
+    // Employee performance
+    $empPerf = $pdo->query(
+        "SELECT s.id, s.name, s.role,
+                (SELECT COUNT(*) FROM inquiries i WHERE i.assigned_staff_id = s.id) AS leads,
+                (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.is_archived = 0) AS deals,
+                (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.stage IN ('Won','Completed') AND d.is_archived = 0) AS won_deals
+         FROM staff s WHERE s.status = 'Active'"
     )->fetchAll();
-    $byStaff = $pdo->query(
-        'SELECT COALESCE(s.name, "Unassigned") AS staff_name, COUNT(d.id) AS deals, COALESCE(SUM(d.expected_value_usd),0) AS pipeline_usd
-         FROM deals d LEFT JOIN staff s ON s.id = d.assigned_staff_id
-         GROUP BY staff_name ORDER BY pipeline_usd DESC'
-    )->fetchAll();
+
+    // Time-series financials (authorized roles only)
+    $financials = null;
+    $salesSeries = [];
+    $outstandingOrders = [];
+    if ($canFin) {
+        $financials = aam_financial_summary($pdo);
+        $ordMeta = [];
+        foreach ($pdo->query('SELECT o.id, o.status, o.assigned_staff_id, c.name AS customer_name, c.country FROM orders o JOIN customers c ON c.id = o.customer_id')->fetchAll() as $om) {
+            $ordMeta[$om['id']] = $om;
+        }
+        $buckets = [];
+        foreach ($financials['deal_breakdown'] ?? [] as $bd) {
+            $meta = $ordMeta[$bd['order_id']] ?? ['status' => '', 'assigned_staff_id' => '', 'customer_name' => '', 'country' => ''];
+            $dStr = substr((string)($bd['created_at'] ?? ''), 0, 10);
+            if ($dateFrom !== '' && $dStr !== '' && $dStr < $dateFrom) continue;
+            if ($dateTo !== '' && $dStr !== '' && $dStr > $dateTo) continue;
+            if ($staffF !== '' && ($meta['assigned_staff_id'] ?? '') !== $staffF) continue;
+            if ($countryF !== '' && strtolower((string)($meta['country'] ?? '')) !== $countryF) continue;
+
+            $b = $bucket((string)($bd['created_at'] ?? ''));
+            if (!isset($buckets[$b])) {
+                $buckets[$b] = [
+                    'period' => $b,
+                    'orders' => 0,
+                    'sales_usd' => '0.00',
+                    'verified_cash_usd' => '0.00',
+                    'outstanding_usd' => '0.00',
+                    'cogs_usd' => '0.00',
+                    'expected_profit_usd' => '0.00',
+                    'realized_profit_usd' => '0.00',
+                    'incomplete_cost_count' => 0,
+                    'incomplete_cost_value_usd' => '0.00',
+                ];
+            }
+            $invA = aam_usd($bd['invoiced_usd']);
+            $paidA = aam_usd($bd['verified_paid_usd']);
+            $balA = aam_cmp($invA, $paidA) > 0 ? aam_sub($invA, $paidA) : '0.00';
+            $buckets[$b]['orders']++;
+            $buckets[$b]['sales_usd'] = aam_add($buckets[$b]['sales_usd'], $invA);
+            $buckets[$b]['verified_cash_usd'] = aam_add($buckets[$b]['verified_cash_usd'], $paidA);
+            $buckets[$b]['outstanding_usd'] = aam_add($buckets[$b]['outstanding_usd'], $balA);
+            if (!empty($bd['cost_complete'])) {
+                $buckets[$b]['cogs_usd'] = aam_add($buckets[$b]['cogs_usd'], aam_usd($bd['cogs_usd']));
+                if (!empty($bd['is_settled'])) {
+                    $buckets[$b]['realized_profit_usd'] = aam_add($buckets[$b]['realized_profit_usd'], aam_usd($bd['realized_profit_usd']));
+                } else {
+                    $buckets[$b]['expected_profit_usd'] = aam_add($buckets[$b]['expected_profit_usd'], aam_usd($bd['expected_profit_usd']));
+                }
+            } else {
+                $buckets[$b]['incomplete_cost_count']++;
+                $buckets[$b]['incomplete_cost_value_usd'] = aam_add($buckets[$b]['incomplete_cost_value_usd'], $invA);
+            }
+            if (aam_cmp($invA, $paidA) > 0) {
+                $outstandingOrders[] = [
+                    'order_no' => $bd['order_no'],
+                    'customer_name' => $meta['customer_name'],
+                    'invoiced_usd' => $bd['invoiced_usd'],
+                    'verified_paid_usd' => $bd['verified_paid_usd'],
+                    'balance_usd' => $balA,
+                    'status' => $meta['status'],
+                    'cost_complete' => (bool)$bd['cost_complete'],
+                ];
+            }
+        }
+        ksort($buckets);
+        $salesSeries = array_values($buckets);
+    }
+
     return [
-        'financial' => $fin,
-        'monthly' => $fin['monthly'] ?? [],
-        'by_country' => $byCountry,
-        'by_staff' => $byStaff,
+        'can_financials' => $canFin,
+        'financials' => $financials,
+        'sales_series' => $salesSeries,
+        'outstanding_orders' => $outstandingOrders,
+        'country_performance' => $countryPerf,
+        'employee_performance' => $empPerf,
+        'lead_sources' => $leadSources,
+        'inventory_aging' => $inventoryAging,
+        'best_selling' => $bestSelling,
+        'repeat_customers' => $repeatCustomers,
+        'shipment_performance' => $shipmentPerf,
     ];
 }
 
