@@ -389,7 +389,7 @@ function aam_mfa_setup(PDO $pdo, array $p, array $actor): array
 
     if ($action === 'disable') {
         $code = trim((string)($p['code'] ?? ''));
-        if ((int)$row['mfa_enabled'] === 1 && !aam_totp_verify((string)$row['mfa_secret'], $code)) {
+        if ((int)$row['mfa_enabled'] === 1 && !aam_verify_totp((string)$row['mfa_secret'], $code)) {
             throw new InvalidArgumentException('Valid current TOTP code required to disable MFA.');
         }
         $pdo->prepare('UPDATE staff SET mfa_enabled = 0, mfa_secret = "", updated_at = ? WHERE id = ?')->execute([$now, $actor['id']]);
@@ -400,7 +400,7 @@ function aam_mfa_setup(PDO $pdo, array $p, array $actor): array
     if ($action === 'enable' || $action === 'verify') {
         $secret = trim((string)($p['secret'] ?? $row['mfa_secret'] ?? ''));
         $code = trim((string)($p['code'] ?? ''));
-        if ($secret === '' || !aam_totp_verify($secret, $code)) {
+        if ($secret === '' || !aam_verify_totp($secret, $code)) {
             throw new InvalidArgumentException('Invalid TOTP verification code.');
         }
         $pdo->prepare('UPDATE staff SET mfa_enabled = 1, mfa_secret = ?, updated_at = ? WHERE id = ?')->execute([$secret, $now, $actor['id']]);

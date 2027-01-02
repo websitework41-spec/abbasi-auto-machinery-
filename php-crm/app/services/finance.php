@@ -267,6 +267,15 @@ function aam_financial_summary(PDO $pdo): array
         }
     }
 
+    // Include unallocated direct expenses (not linked to a specific order) in total direct expenses
+    $unallocatedDirect = '0.00';
+    foreach ($expenses as $ex) {
+        if (!empty($linkedExpIds[$ex['id']])) continue;
+        if (($ex['category'] ?? '') === 'Purchase') continue;
+        $unallocatedDirect = aam_add($unallocatedDirect, (string)$ex['amount_usd']);
+    }
+    $directExpTotal = aam_add($directExpTotal, $unallocatedDirect);
+
     $cash = aam_usd((string)$pdo->query("SELECT COALESCE(SUM(amount_usd), 0) FROM payments WHERE status = 'Verified'")->fetchColumn());
     $outstanding = aam_cmp($invoicedTotal, $cash) > 0 ? aam_sub($invoicedTotal, $cash) : '0.00';
     $realizedMargin = aam_cmp($realizedRev, '0.00') > 0 ? number_format((float)aam_div(aam_mul($realizedProfit, '100', 4), $realizedRev, 4), 2, '.', '') : '0.00';

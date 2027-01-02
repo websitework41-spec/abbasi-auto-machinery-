@@ -17,7 +17,7 @@ function aam_submit_public_inquiry(PDO $pdo, array $p): array
         $st = $pdo->prepare('SELECT * FROM inquiries WHERE idempotency_key = ?');
         $st->execute([$idem]);
         if ($dup = $st->fetch()) {
-            return ['id' => $dup['id'], 'ref_no' => $dup['ref_no'], 'duplicate_retry' => true];
+            return ['success' => true, 'id' => $dup['id'], 'ref_no' => $dup['ref_no'], 'duplicate_retry' => true];
         }
     }
     $emailNorm = aam_norm_email($email);
@@ -56,7 +56,7 @@ function aam_submit_public_inquiry(PDO $pdo, array $p): array
         $vehicleLabel, trim((string)($p['message'] ?? $p['Message'] ?? '')), $now, $now,
     ]);
     aam_log_audit($pdo, 'Lead', 'Public Inquiry Submitted', 'inquiry', $id, "Inquiry {$ref} from {$name}", null);
-    return ['id' => $id, 'ref_no' => $ref, 'status' => 'New', 'duplicate_retry' => false];
+    return ['success' => true, 'id' => $id, 'ref_no' => $ref, 'status' => 'New', 'duplicate_retry' => false];
 }
 
 function aam_list_leads(PDO $pdo, array $qs, array $user): array

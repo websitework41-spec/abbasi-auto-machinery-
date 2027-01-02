@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import os
 import re
 import struct
 import time
@@ -42,6 +43,9 @@ def ensure_owner_and_login(page: Page, base_url: str, email: str, password: str,
         page.fill('#setup-form input[name="email"]', email)
         page.fill('#setup-form input[name="phone"]', "+81-90-0000-0001")
         page.fill('#setup-form input[name="password"]', password)
+        tok = os.environ.get("AAM_E2E_SETUP_TOKEN", "")
+        if tok and page.locator('#setup-form input[name="setup_token"]').count() > 0:
+            page.fill('#setup-form input[name="setup_token"]', tok)
         page.click('#setup-form button[type="submit"]')
         page.locator("#login-form").wait_for(state="visible", timeout=10000)
 
