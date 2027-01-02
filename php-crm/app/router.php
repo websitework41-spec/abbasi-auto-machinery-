@@ -42,7 +42,11 @@ try {
 
     // Auth endpoints
     if ($method === 'GET' && $path === '/api/auth/setup-status') {
-        aam_send_json(['needs_setup' => aam_needs_setup($pdo)]);
+        $cfg = aam_config();
+        aam_send_json([
+            'needs_setup' => aam_needs_setup($pdo),
+            'setup_token_required' => !empty($cfg['setup_token']),
+        ]);
     }
     if ($method === 'POST' && $path === '/api/auth/setup') {
         aam_send_json(['user' => aam_setup_owner($pdo, aam_json_body())], 201);

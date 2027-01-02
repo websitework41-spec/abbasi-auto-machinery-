@@ -1,5 +1,6 @@
 # Abbasi Auto Machinery - Hostinger Business Web Hosting Rewrite & Security Rules
 Options -Indexes
+DirectoryIndex index.html index.php app.html
 RewriteEngine On
 
 # Force HTTPS on production Hostinger domain
@@ -24,7 +25,10 @@ RewriteRule \.(sql|sqlite|db|log|bak|ini|sh|py)$ - [F,L,NC]
 RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
 RewriteRule ^crm/print/(quote|invoice)/([^/]+)$ api/index.php [QSA,L]
 
-# Route /crm and /crm/* SPA deep links to crm/app.html
+# Explicit rule for /crm and /crm/ BEFORE !-d exclusion (prevents 403 DirectoryIndex Forbidden)
+RewriteRule ^crm/?$ crm/app.html [L]
+
+# Route remaining /crm/* SPA deep links to crm/app.html
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^crm(/.*)?$ crm/app.html [L]

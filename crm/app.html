@@ -412,6 +412,7 @@
       try {
         var st = await api("/api/auth/setup-status");
         S.needsSetup = !!st.needs_setup;
+        S.setupTokenRequired = !!st.setup_token_required;
         if (!S.needsSetup) {
           try {
             var me = await api("/api/auth/me");
@@ -587,7 +588,8 @@
               <div style="margin-bottom:10px;"><label class="lbl">Full Name</label><input class="inp" name="name" required /></div>
               <div style="margin-bottom:10px;"><label class="lbl">Owner Email</label><input class="inp" name="email" type="email" required /></div>
               <div style="margin-bottom:10px;"><label class="lbl">Phone</label><input class="inp" name="phone" /></div>
-              <div style="margin-bottom:16px;"><label class="lbl">Password (min 8 chars)</label><input class="inp" name="password" type="password" minlength="8" required /></div>
+              <div style="margin-bottom:10px;"><label class="lbl">Password (min 10 chars)</label><input class="inp" name="password" type="password" minlength="8" required /></div>
+              ${S.setupTokenRequired ? `<div style="margin-bottom:16px;"><label class="lbl">Single-Use Setup Authorization Token</label><input class="inp" name="setup_token" type="password" required autocomplete="off" placeholder="From server config.php" /></div>` : `<div style="margin-bottom:6px;"></div>`}
               <button class="btn btn--gold" style="width:100%;" type="submit">Create Owner Account</button>
             </form>
           </div>
