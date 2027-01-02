@@ -49,6 +49,7 @@ from crm.services_finance_logistics import (
     get_dashboard_data,
     get_management_financial_summary,
     get_private_document_file,
+    get_reports_analytics,
     list_payments,
     list_shipments,
     record_expense,
@@ -394,6 +395,13 @@ class AbbasiCRMHandler(SimpleHTTPRequestHandler):
             if not user:
                 return
             self.send_json(get_management_financial_summary(self.db_path))
+            return
+
+        if path == "/api/crm/reports/analytics":
+            user, _ = self._require_auth("reports.view")
+            if not user:
+                return
+            self.send_json(get_reports_analytics(qs, user, self.db_path))
             return
 
         if path == "/api/crm/shipments":

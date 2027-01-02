@@ -90,7 +90,7 @@ def test_09_to_15_full_sales_finance_logistics_and_documents_flow(page, base_url
     page.fill('#m-pay-form input[name="payment_ref"]', "PW-TT-PARTIAL-1")
     page.click('#m-pay-form button[type="submit"]')
     page.locator("#modal-bg").wait_for(state="hidden", timeout=10000)
-    expect(page.locator("table").first).to_contain_text("PW-TT-PARTIAL-1")
+    expect(page.locator('[data-test="tbl-payments"]')).to_contain_text("PW-TT-PARTIAL-1")
 
     page.locator("tr", has_text="PW-TT-PARTIAL-1").locator(".pay-verify").click()
     page.wait_for_load_state("networkidle")
@@ -106,8 +106,9 @@ def test_09_to_15_full_sales_finance_logistics_and_documents_flow(page, base_url
     expect(page.locator("tr", has_text="PW-TT-FINAL-2")).to_contain_text("Verified")
     expect(page.locator("main.content")).to_contain_text("11,500.00")
 
-    # Record Expense
+    # Record Expense (Direct operational expense: Inland Transport)
     page.click("#btn-new-exp")
+    page.select_option('#m-exp-form select[name="category"]', "Inland Transport")
     page.fill('#m-exp-form input[name="description"]', "Port Drayage E2E")
     page.fill('#m-exp-form input[name="amount_original"]', "300")
     page.select_option('#m-exp-form select[name="currency_original"]', "USD")
@@ -159,23 +160,24 @@ def test_09_to_15_full_sales_finance_logistics_and_documents_flow(page, base_url
 
 @pytest.mark.e2e
 def test_12_13_18_exact_financials_partial_full_reversal_and_dashboard(page, base_url):
-    """Areas 12, 13, 18 (Hardening): Verify exact USD math, partial/full balances, reversal -> Review Required, and Dashboard sync."""
+    """Areas 12, 13, 18 (Hardening): Verify exact dedicated data-test financial metrics, reversal -> Review Required, and Dashboard sync."""
     ensure_owner_and_login(page, base_url, OWNER_EMAIL, OWNER_PASS)
 
-    # 1. Verify exact financial numbers from test_09_to_15 (11,500.00 invoiced, 11,500.00 verified cash, 300.00 expense, 11,200.00 or 11,500.00 profit)
+    # 1. Verify exact financial numbers using dedicated data-test identifiers
     page.goto(f"{base_url}/crm/finance", wait_until="networkidle")
-    fin_text = page.locator("main.content").inner_text()
-    assert "USD 11,500.00" in fin_text
-    assert "USD 300.00" in fin_text
+    expect(page.locator('[data-test="fin-invoiced-sales"]')).to_have_text("USD 11,500.00")
+    expect(page.locator('[data-test="fin-verified-cash"]')).to_have_text("USD 11,500.00")
+    expect(page.locator('[data-test="fin-outstanding"]')).to_have_text("USD 0.00")
+    expect(page.locator('[data-test="fin-direct-expenses"]')).to_have_text("USD 300.00")
 
     # 2. Reverse PW-TT-FINAL-2 (6,500.00) via UI -> verified cash must drop by 6,500.00 to 5,000.00
     page.on("dialog", lambda d: d.accept("Fictional bank recall test"))
     page.locator("tr", has_text="PW-TT-FINAL-2").locator(".pay-reverse").click()
     expect(page.locator("tr", has_text="PW-TT-FINAL-2")).to_contain_text("Reversed")
 
-    # Verify exact recalculated balances on Finance & Dashboard
-    fin_after = page.locator("main.content").inner_text()
-    assert "USD 5,000.00" in fin_after, f"Expected Verified Cash Received = USD 5,000.00 after reversal, got:\n{fin_after}"
+    expect(page.locator('[data-test="fin-verified-cash"]')).to_have_text("USD 5,000.00")
+    expect(page.locator('[data-test="fin-outstanding"]')).to_have_text("USD 6,500.00")
+    expect(page.locator('[data-test="fin-realized-profit"]')).to_have_text("USD 0.00")
 
     # Verify affected Order is flagged Review Required on /crm/orders
     page.goto(f"{base_url}/crm/orders", wait_until="networkidle")
@@ -183,6 +185,6 @@ def test_12_13_18_exact_financials_partial_full_reversal_and_dashboard(page, bas
 
     # Verify Dashboard KPIs & Financials reflect exact post-reversal Outstanding = USD 6,500.00 and Cash Received = USD 5,000.00
     page.goto(f"{base_url}/crm/", wait_until="networkidle")
-    dash_text = page.locator("main.content").inner_text()
-    assert "5000.00" in dash_text or "5,000.00" in dash_text
-    assert "6500.00" in dash_text or "6,500.00" in dash_text
+    expect(page.locator('[data-test="dash-verified-cash"]')).to_have_text("USD 5,000.00")
+    expect(page.locator('[data-test="dash-outstanding"]')).to_have_text("USD 6,500.00")
+    expect(page.locator('[data-test="dash-realized-profit"]')).to_have_text("USD 0.00")

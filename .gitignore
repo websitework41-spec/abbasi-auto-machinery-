@@ -8,5 +8,6 @@ storage/
 *.db
 test-reports/
 crm-ui-review/
+crm-ui-review-v2/
 .pytest_cache/
 __pycache__/

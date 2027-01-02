@@ -410,6 +410,86 @@ class AbbasiCRMTestSuite(unittest.TestCase):
         self.assertGreaterEqual(len(a2["items"]), 1)
         self.assertEqual(a2["items"][0]["action"], "Task Completed")
 
+    def test_11_deal_level_profitability_cogs_double_count_and_missing_cost_flag(self):
+        # 1. Create vehicle with historical acquisition cost: 2,250,000 JPY @ 150.00 = USD 15,000.00
+        st_v, veh = self.owner.request("POST", "/api/crm/inventory", {
+            "stock_id": "FIN-PROF-001", "make": "Toyota", "model": "Land Cruiser", "year": 2022,
+            "purchase_cost_jpy": "2250000", "purchase_fx_rate": "150.00", "sale_price_usd": "22500.00",
+        })
+        self.assertEqual(st_v, 200)
+        _, cust = self.owner.request("POST", "/api/crm/customers", {"name": "Profit Buyer", "country": "Kenya"})
+        _, deal = self.owner.request("POST", "/api/crm/deals", {"customer_id": cust["id"], "title": "Profit Deal 22500"})
+
+        # Quote & Order for USD 22,500.00 linked to vehicle
+        _, q = self.owner.request("POST", "/api/crm/quotes", {
+            "customer_id": cust["id"], "deal_id": deal["id"], "trade_terms": "CIF", "destination_port": "Mombasa", "status": "Sent",
+            "lines": [
+                {"line_type": "Vehicle", "inventory_id": veh["id"], "description": "Land Cruiser", "quantity": 1, "unit_price_usd": "20500.00"},
+                {"line_type": "Freight", "description": "RORO Freight", "quantity": 1, "unit_price_usd": "1800.00"},
+                {"line_type": "Insurance", "description": "Marine Insurance", "quantity": 1, "unit_price_usd": "200.00"},
+            ],
+        })
+        _, conv = self.owner.request("POST", f"/api/crm/quotes/{q['id']}/convert", {})
+
+        # Other direct expenses = USD 3,000.00
+        self.finance.request("POST", "/api/crm/expenses", {
+            "order_id": conv["order_id"], "category": "Freight", "description": "Ocean Freight",
+            "amount_original": "2000.00", "currency_original": "USD", "fx_rate": "1",
+        })
+        self.finance.request("POST", "/api/crm/expenses", {
+            "order_id": conv["order_id"], "category": "Inland Transport", "description": "Drayage & Inspection",
+            "amount_original": "1000.00", "currency_original": "USD", "fx_rate": "1",
+        })
+
+        # Partial payment USD 10,000.00 -> verified cash = 10,000, outstanding = 12,500, realized profit still 0
+        _, p1 = self.sales1.request("POST", "/api/crm/payments", {
+            "invoice_id": conv["invoice_id"], "amount_usd": "10000.00", "payment_ref": "PROF-PART-1",
+        })
+        self.finance.request("POST", f"/api/crm/payments/{p1['id']}/verify", {})
+        _, fin_part = self.owner.request("GET", "/api/crm/reports/financial")
+        row_part = next(x for x in fin_part["deal_breakdown"] if x["order_id"] == conv["order_id"])
+        self.assertEqual(row_part["invoiced_usd"], "22500.00")
+        self.assertEqual(row_part["cogs_usd"], "15000.00")
+        self.assertEqual(row_part["direct_expenses_usd"], "3000.00")
+        self.assertEqual(row_part["expected_profit_usd"], "4500.00")
+        self.assertEqual(row_part["realized_profit_usd"], "0.00")
+        self.assertEqual(row_part["margin_pct"], "20.00")
+
+        # Remaining payment USD 12,500.00 -> verified -> 100% settled -> realized profit = 4,500.00, margin = 20.00%
+        _, p2 = self.sales1.request("POST", "/api/crm/payments", {
+            "invoice_id": conv["invoice_id"], "amount_usd": "12500.00", "payment_ref": "PROF-FULL-2",
+        })
+        self.finance.request("POST", f"/api/crm/payments/{p2['id']}/verify", {})
+        _, fin_full = self.owner.request("GET", "/api/crm/reports/financial")
+        row_full = next(x for x in fin_full["deal_breakdown"] if x["order_id"] == conv["order_id"])
+        self.assertEqual(row_full["realized_profit_usd"], "4500.00")
+        self.assertEqual(row_full["margin_pct"], "20.00")
+        self.assertTrue(row_full["cost_complete"])
+
+        # Double-count prevention: adding a Purchase expense for same vehicle MUST NOT double-count 15,000 + 15,000
+        self.finance.request("POST", "/api/crm/expenses", {
+            "order_id": conv["order_id"], "inventory_id": veh["id"], "category": "Purchase",
+            "description": "Vehicle Purchase Settlement", "amount_original": "15000.00", "currency_original": "USD", "fx_rate": "1",
+        })
+        _, fin_nodup = self.owner.request("GET", "/api/crm/reports/financial")
+        row_nodup = next(x for x in fin_nodup["deal_breakdown"] if x["order_id"] == conv["order_id"])
+        self.assertEqual(row_nodup["cogs_usd"], "15000.00")
+        self.assertEqual(row_nodup["realized_profit_usd"], "4500.00")
+
+        # Missing cost warning: vehicle with purchase_cost_jpy=0 -> cost_complete=False & flagged in incomplete_cost_deals
+        _, veh_zero = self.owner.request("POST", "/api/crm/inventory", {
+            "stock_id": "FIN-NOCOST-002", "make": "Honda", "model": "Fit", "year": 2021,
+            "purchase_cost_jpy": "0", "sale_price_usd": "8000.00",
+        })
+        _, qz = self.owner.request("POST", "/api/crm/quotes", {
+            "customer_id": cust["id"], "trade_terms": "FOB", "status": "Sent",
+            "lines": [{"line_type": "Vehicle", "inventory_id": veh_zero["id"], "description": "Honda Fit", "quantity": 1, "unit_price_usd": "8000.00"}],
+        })
+        _, convz = self.owner.request("POST", f"/api/crm/quotes/{qz['id']}/convert", {})
+        _, fin_warn = self.owner.request("GET", "/api/crm/reports/financial")
+        self.assertTrue(fin_warn["has_incomplete_costs"])
+        self.assertTrue(any(d["order_no"] == convz["order_no"] for d in fin_warn["incomplete_cost_deals"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

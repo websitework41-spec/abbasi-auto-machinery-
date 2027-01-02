@@ -48,12 +48,22 @@ def test_17_audit_logs_and_filtering(page, base_url):
 @pytest.mark.e2e
 @pytest.mark.quick
 def test_18_dashboard_accuracy(page, base_url):
-    """Area 18: Dashboard renders KPIs and financial summary cleanly without errors."""
+    """Area 18: Dashboard renders KPIs, charts, operational sections, and Reports & Analytics filters."""
     ensure_owner_and_login(page, base_url, OWNER_EMAIL, OWNER_PASS)
     page.goto(f"{base_url}/crm/", wait_until="networkidle")
     expect(page.locator("main.content")).to_contain_text("Operations Dashboard")
-    expect(page.locator("main.content")).to_contain_text("Unassigned Leads")
+    expect(page.locator("main.content")).to_contain_text("Total Customers")
     expect(page.locator("main.content")).to_contain_text("Open Deals / Won")
     expect(page.locator("main.content")).to_contain_text("Stock Avail / Res / Sold")
     expect(page.locator("main.content")).to_contain_text("Invoiced Sales")
     expect(page.locator("main.content")).to_contain_text("Realized Deal Profit")
+    expect(page.locator("main.content")).to_contain_text("Sales Pipeline Funnel")
+
+    # Reports & Analytics filtering
+    page.goto(f"{base_url}/crm/reports", wait_until="networkidle")
+    expect(page.locator("main.content")).to_contain_text("Reports & Management Analytics")
+    expect(page.locator("main.content")).to_contain_text("Lead Source Performance")
+    page.select_option("#rep-group", "daily")
+    page.click("#btn-rep-apply")
+    page.wait_for_load_state("networkidle")
+    expect(page.locator("main.content")).to_contain_text("Sales & Profitability (daily)")

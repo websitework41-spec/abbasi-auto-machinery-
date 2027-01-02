@@ -365,51 +365,230 @@ def record_expense(payload: dict, actor: dict, db_path: str = None) -> dict:
         return row_to_dict(conn.execute("SELECT * FROM expenses WHERE id = ?", (eid,)).fetchone())
 
 
+def _compute_order_financials(conn, order: dict, all_expenses: list) -> dict:
+    """
+    Compute accurate per-order/deal profitability using historical FX rates.
+    Prevents double-counting Purchase expenses when inventory acquisition cost is already set,
+    and flags missing purchase costs instead of silently treating them as zero.
+    """
+    oid = order["id"]
+    did = order.get("deal_id")
+    qid = order.get("quote_id")
+
+    invs = rows_to_dicts(
+        conn.execute("SELECT * FROM invoices WHERE order_id = ? AND status != 'Void'", (oid,)).fetchall()
+    )
+    ci = next((x for x in invs if x["invoice_type"] == "Commercial"), None)
+    pi = next((x for x in invs if x["invoice_type"] == "Proforma"), None)
+    chosen = ci or pi
+    invoiced_usd = round_usd(chosen["total_usd"]) if chosen else round_usd(order["total_usd"])
+
+    paid_row = conn.execute(
+        """
+        SELECT COALESCE(SUM(CAST(pa.amount_usd AS REAL)), 0) AS s
+        FROM payment_allocations pa
+        JOIN invoices i ON i.id = pa.invoice_id
+        WHERE i.order_id = ? AND pa.status = 'Active'
+        """,
+        (oid,),
+    ).fetchone()
+    verified_paid_usd = round_usd(paid_row["s"])
+
+    # Collect linked vehicles from quote_lines, deal_units, or expenses
+    inv_ids = set()
+    quote_line_costs = {}
+    quote_fx = Decimal("150.00")
+    if qid:
+        q_row = conn.execute("SELECT fx_rate_jpy_per_usd FROM quotes WHERE id = ?", (qid,)).fetchone()
+        if q_row and q_row["fx_rate_jpy_per_usd"]:
+            fx_q = to_decimal(q_row["fx_rate_jpy_per_usd"])
+            if fx_q > 0:
+                quote_fx = fx_q
+        for ql in conn.execute("SELECT inventory_id, cost_jpy FROM quote_lines WHERE quote_id = ? AND inventory_id IS NOT NULL", (qid,)).fetchall():
+            inv_ids.add(ql["inventory_id"])
+            if ql["cost_jpy"] and to_decimal(ql["cost_jpy"]) > 0:
+                quote_line_costs[ql["inventory_id"]] = to_decimal(ql["cost_jpy"])
+    if did:
+        for du in conn.execute("SELECT inventory_id FROM deal_units WHERE deal_id = ?", (did,)).fetchall():
+            inv_ids.add(du["inventory_id"])
+
+    # Partition linked expenses into Purchase (acquisition) vs Direct operational expenses
+    linked_expenses = [
+        e for e in all_expenses
+        if e.get("order_id") == oid
+        or (did and e.get("deal_id") == did and not e.get("order_id"))
+        or (e.get("inventory_id") in inv_ids and not e.get("order_id") and not e.get("deal_id"))
+    ]
+    purchase_exps = [e for e in linked_expenses if e.get("category") == "Purchase"]
+    direct_exps = [e for e in linked_expenses if e.get("category") != "Purchase"]
+
+    purchase_exp_by_inv = {}
+    unassigned_purchase_usd = Decimal("0.00")
+    for pe in purchase_exps:
+        amt = round_usd(pe["amount_usd"])
+        if pe.get("inventory_id"):
+            purchase_exp_by_inv[pe["inventory_id"]] = purchase_exp_by_inv.get(pe["inventory_id"], Decimal("0.00")) + amt
+        else:
+            unassigned_purchase_usd += amt
+
+    cogs_usd = Decimal("0.00")
+    missing_cost_reasons = []
+    if inv_ids:
+        for iid in sorted(inv_ids):
+            if iid in purchase_exp_by_inv:
+                # Explicit Purchase expense for this vehicle supersedes inventory.purchase_cost_jpy to prevent double counting
+                cogs_usd += round_usd(purchase_exp_by_inv[iid])
+                continue
+            inv_row = row_to_dict(conn.execute("SELECT stock_id, make, model, purchase_cost_jpy, purchase_fx_rate FROM inventory WHERE id = ?", (iid,)).fetchone())
+            cost_jpy = to_decimal(inv_row["purchase_cost_jpy"]) if inv_row else Decimal("0")
+            fx_rate = to_decimal(inv_row["purchase_fx_rate"]) if (inv_row and inv_row.get("purchase_fx_rate")) else Decimal("150.00")
+            if cost_jpy <= 0 and iid in quote_line_costs:
+                cost_jpy = quote_line_costs[iid]
+                fx_rate = quote_fx
+            if cost_jpy > 0 and fx_rate > 0:
+                if unassigned_purchase_usd > 0:
+                    # Prefer explicit order/deal Purchase expense over inventory fallback to prevent double counting
+                    pass
+                else:
+                    cogs_usd += round_usd(cost_jpy / fx_rate)
+            else:
+                if unassigned_purchase_usd <= 0:
+                    label = f"{inv_row['stock_id']} ({inv_row['make']} {inv_row['model']})" if inv_row else iid
+                    missing_cost_reasons.append(f"Missing acquisition cost for {label}")
+        cogs_usd += round_usd(unassigned_purchase_usd)
+    else:
+        if unassigned_purchase_usd > 0:
+            cogs_usd += round_usd(unassigned_purchase_usd)
+        else:
+            missing_cost_reasons.append("No linked vehicle or Purchase cost recorded")
+
+    direct_exp_usd = round_usd(sum((to_decimal(e["amount_usd"]) for e in direct_exps), Decimal("0")))
+    total_cost_usd = round_usd(cogs_usd + direct_exp_usd)
+    expected_profit_usd = round_usd(invoiced_usd - total_cost_usd)
+
+    is_realized = (
+        order["status"] in ("Paid", "In Fulfillment", "Shipped", "Delivered")
+        and not order.get("needs_review")
+        and invoiced_usd > 0
+        and verified_paid_usd >= invoiced_usd
+    )
+    realized_profit_usd = expected_profit_usd if is_realized else Decimal("0.00")
+    margin_base = invoiced_usd if invoiced_usd > 0 else Decimal("0.00")
+    margin_pct = round(float(expected_profit_usd / margin_base * 100), 2) if margin_base > 0 else 0.0
+
+    deal_no = ""
+    if did:
+        d_row = conn.execute("SELECT deal_no FROM deals WHERE id = ?", (did,)).fetchone()
+        if d_row:
+            deal_no = d_row["deal_no"]
+    cust_row = conn.execute("SELECT name FROM customers WHERE id = ?", (order["customer_id"],)).fetchone()
+    cust_name = cust_row["name"] if cust_row else ""
+
+    return {
+        "order_id": oid,
+        "order_no": order["order_no"],
+        "deal_id": did or "",
+        "deal_no": deal_no,
+        "customer_id": order["customer_id"],
+        "customer_name": cust_name,
+        "status": order["status"],
+        "invoiced_usd": f"{invoiced_usd:.2f}",
+        "verified_paid_usd": f"{verified_paid_usd:.2f}",
+        "cogs_usd": f"{cogs_usd:.2f}",
+        "direct_expenses_usd": f"{direct_exp_usd:.2f}",
+        "total_cost_usd": f"{total_cost_usd:.2f}",
+        "expected_profit_usd": f"{expected_profit_usd:.2f}",
+        "realized_profit_usd": f"{realized_profit_usd:.2f}",
+        "margin_pct": f"{margin_pct:.2f}",
+        "is_realized": is_realized,
+        "cost_complete": len(missing_cost_reasons) == 0,
+        "warning": "; ".join(missing_cost_reasons),
+        "created_at": order["created_at"],
+        "linked_expense_ids": [e["id"] for e in linked_expenses],
+    }
+
+
 def get_management_financial_summary(db_path: str = None) -> dict:
     """
-    Management reporting summary.
-    Never double-counts Proforma + Commercial Invoice on the same order:
-    uses one authoritative invoice per order (Commercial if issued, else Proforma).
+    Management reporting summary with accurate deal-level COGS + direct expense deduction.
+    Never double-counts Proforma + Commercial Invoice on the same order, and never double-counts
+    Purchase expenses with inventory acquisition cost.
     """
     with readonly(db_path) as conn:
-        orders = rows_to_dicts(conn.execute("SELECT * FROM orders WHERE status != 'Cancelled'").fetchall())
+        quoted_row = conn.execute(
+            "SELECT COALESCE(SUM(CAST(total_usd AS REAL)), 0) AS s FROM quotes WHERE status IN ('Sent', 'Accepted')"
+        ).fetchone()
+        quoted_revenue = round_usd(quoted_row["s"])
+
+        orders = rows_to_dicts(conn.execute("SELECT * FROM orders WHERE status != 'Cancelled' ORDER BY created_at DESC").fetchall())
+        all_expenses = rows_to_dicts(conn.execute("SELECT * FROM expenses").fetchall())
+
         invoiced_sales = Decimal("0.00")
+        total_cogs = Decimal("0.00")
+        total_direct_exp = Decimal("0.00")
+        realized_rev = Decimal("0.00")
+        realized_profit = Decimal("0.00")
+        linked_exp_ids = set()
+        deal_breakdown = []
+        incomplete_cost_deals = []
+
         for o in orders:
-            invs = rows_to_dicts(conn.execute("SELECT * FROM invoices WHERE order_id = ? AND status != 'Void'", (o["id"],)).fetchall())
-            ci = next((x for x in invs if x["invoice_type"] == "Commercial"), None)
-            pi = next((x for x in invs if x["invoice_type"] == "Proforma"), None)
-            chosen = ci or pi
-            if chosen:
-                invoiced_sales += round_usd(chosen["total_usd"])
+            od = _compute_order_financials(conn, o, all_expenses)
+            deal_breakdown.append({k: v for k, v in od.items() if k != "linked_expense_ids"})
+            linked_exp_ids.update(od["linked_expense_ids"])
+            invoiced_sales += round_usd(od["invoiced_usd"])
+            total_cogs += round_usd(od["cogs_usd"])
+            total_direct_exp += round_usd(od["direct_expenses_usd"])
+            if od["is_realized"]:
+                realized_rev += round_usd(od["invoiced_usd"])
+                realized_profit += round_usd(od["realized_profit_usd"])
+            if not od["cost_complete"]:
+                incomplete_cost_deals.append({
+                    "order_no": od["order_no"],
+                    "deal_no": od["deal_no"],
+                    "customer_name": od["customer_name"],
+                    "reason": od["warning"],
+                })
+
+        # Include unlinked operational expenses in overall direct expenses
+        unlinked_non_purchase = sum(
+            (to_decimal(e["amount_usd"]) for e in all_expenses if e["id"] not in linked_exp_ids and e.get("category") != "Purchase"),
+            Decimal("0"),
+        )
+        total_direct_exp = round_usd(total_direct_exp + unlinked_non_purchase)
 
         cash_row = conn.execute("SELECT COALESCE(SUM(CAST(amount_usd AS REAL)), 0) AS s FROM payments WHERE status = 'Verified'").fetchone()
         cash_received = round_usd(cash_row["s"])
         outstanding = round_usd(max(Decimal("0.00"), invoiced_sales - cash_received))
 
-        exp_row = conn.execute("SELECT COALESCE(SUM(CAST(amount_usd AS REAL)), 0) AS s FROM expenses").fetchone()
-        total_expenses = round_usd(exp_row["s"])
+        total_cost = round_usd(total_cogs + total_direct_exp)
+        expected_profit = round_usd(invoiced_sales - total_cost)
 
-        # Realized profit = cash received on Paid/Shipped/Delivered orders minus expenses on those orders
-        paid_order_ids = [o["id"] for o in orders if o["status"] in ("Paid", "In Fulfillment", "Shipped", "Delivered")]
-        realized_rev = Decimal("0.00")
-        realized_exp = Decimal("0.00")
-        for oid in paid_order_ids:
-            o = next(x for x in orders if x["id"] == oid)
-            realized_rev += round_usd(o["total_usd"])
-            e_row = conn.execute("SELECT COALESCE(SUM(CAST(amount_usd AS REAL)), 0) AS s FROM expenses WHERE order_id = ?", (oid,)).fetchone()
-            realized_exp += round_usd(e_row["s"])
-
-        realized_profit = round_usd(realized_rev - realized_exp)
-        expected_margin = round_usd(invoiced_sales - total_expenses)
+        if realized_rev > 0:
+            margin_pct = round(float(realized_profit / realized_rev * 100), 2)
+        elif invoiced_sales > 0:
+            margin_pct = round(float(expected_profit / invoiced_sales * 100), 2)
+        else:
+            margin_pct = 0.0
 
         return {
             "report_label": "Management Reporting (Unaudited)",
+            "quoted_revenue_usd": f"{quoted_revenue:.2f}",
             "invoiced_sales_usd": f"{invoiced_sales:.2f}",
             "cash_received_usd": f"{cash_received:.2f}",
             "outstanding_usd": f"{outstanding:.2f}",
-            "total_expenses_usd": f"{total_expenses:.2f}",
-            "expected_margin_usd": f"{expected_margin:.2f}",
+            "cogs_usd": f"{total_cogs:.2f}",
+            "direct_expenses_usd": f"{total_direct_exp:.2f}",
+            "total_expenses_usd": f"{total_direct_exp:.2f}",
+            "total_cost_usd": f"{total_cost:.2f}",
+            "expected_margin_usd": f"{expected_profit:.2f}",
+            "expected_profit_usd": f"{expected_profit:.2f}",
             "realized_deal_profit_usd": f"{realized_profit:.2f}",
+            "profit_margin_pct": f"{margin_pct:.2f}",
+            "has_incomplete_costs": len(incomplete_cost_deals) > 0,
+            "incomplete_cost_count": len(incomplete_cost_deals),
+            "incomplete_cost_deals": incomplete_cost_deals,
+            "deal_breakdown": deal_breakdown,
         }
 
 
@@ -582,7 +761,14 @@ def list_shipments(db_path: str = None) -> list:
 def get_dashboard_data(user: dict, filters: dict, db_path: str = None) -> dict:
     now = utc_now_iso()
     today = now[:10]
+    month_prefix = now[:7]
+    date_from = (filters.get("date_from") or "").strip()
+    date_to = (filters.get("date_to") or "").strip()
+    can_fin = user["role"] in ("owner", "manager", "finance")
+
     with readonly(db_path) as conn:
+        total_customers = conn.execute("SELECT COUNT(*) AS c FROM customers WHERE is_archived = 0").fetchone()["c"]
+        new_leads = conn.execute("SELECT COUNT(*) AS c FROM inquiries WHERE status = 'New'").fetchone()["c"]
         unassigned_leads = conn.execute("SELECT COUNT(*) AS c FROM inquiries WHERE (assigned_staff_id IS NULL OR assigned_staff_id = '') AND status = 'New'").fetchone()["c"]
         my_tasks_today = conn.execute("SELECT COUNT(*) AS c FROM tasks WHERE status = 'Open' AND substr(due_at,1,10) = ? AND (? IN ('owner','manager') OR assigned_to = ?)", (today, user["role"], user["id"])).fetchone()["c"]
         overdue_tasks = conn.execute("SELECT COUNT(*) AS c FROM tasks WHERE status = 'Open' AND due_at < ? AND (? IN ('owner','manager') OR assigned_to = ?)", (now, user["role"], user["id"])).fetchone()["c"]
@@ -594,27 +780,370 @@ def get_dashboard_data(user: dict, filters: dict, db_path: str = None) -> dict:
             for r in conn.execute("SELECT status, COUNT(*) AS c FROM inventory GROUP BY status").fetchall()
         }
         upcoming_shipments = conn.execute("SELECT COUNT(*) AS c FROM shipments WHERE status NOT IN ('Delivered')").fetchone()["c"]
-        pending_payments = conn.execute("SELECT COUNT(*) AS c FROM payments WHERE status = 'Proof Uploaded'").fetchone()["c"]
+        pending_payments_cnt = conn.execute("SELECT COUNT(*) AS c FROM payments WHERE status = 'Proof Uploaded'").fetchone()["c"]
+
+        monthly_sales_row = conn.execute(
+            "SELECT COALESCE(SUM(CAST(total_usd AS REAL)), 0) AS s FROM orders WHERE status != 'Cancelled' AND substr(created_at,1,7) = ?",
+            (month_prefix,),
+        ).fetchone()
+        monthly_sales_usd = round_usd(monthly_sales_row["s"])
+
+        # Charts (100% real DB data)
+        pipeline_funnel = rows_to_dicts(
+            conn.execute("SELECT stage, COUNT(*) AS count, COALESCE(SUM(CAST(expected_value_usd AS REAL)), 0) AS value_usd FROM deals WHERE is_archived = 0 GROUP BY stage").fetchall()
+        )
+        country_sales = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT COALESCE(NULLIF(c.country,''), 'Unspecified') AS country,
+                       COUNT(o.id) AS orders_count,
+                       COALESCE(SUM(CAST(o.total_usd AS REAL)), 0) AS total_usd
+                FROM orders o JOIN customers c ON c.id = o.customer_id
+                WHERE o.status != 'Cancelled'
+                GROUP BY COALESCE(NULLIF(c.country,''), 'Unspecified')
+                ORDER BY total_usd DESC LIMIT 8
+                """
+            ).fetchall()
+        )
+        inventory_distribution = rows_to_dicts(
+            conn.execute("SELECT category, status, COUNT(*) AS count FROM inventory GROUP BY category, status").fetchall()
+        )
+        lead_conversion_trends = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT substr(created_at,1,7) AS month,
+                       COUNT(*) AS total_leads,
+                       SUM(CASE WHEN status = 'Converted' THEN 1 ELSE 0 END) AS converted_leads
+                FROM inquiries
+                GROUP BY substr(created_at,1,7)
+                ORDER BY month ASC LIMIT 12
+                """
+            ).fetchall()
+        )
+        employee_performance = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT s.id, s.name, s.role,
+                       (SELECT COUNT(*) FROM inquiries i WHERE i.assigned_staff_id = s.id) AS leads_count,
+                       (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.is_archived = 0) AS deals_count,
+                       (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.stage = 'Won' AND d.is_archived = 0) AS won_count
+                FROM staff s WHERE s.status = 'Active'
+                ORDER BY won_count DESC, deals_count DESC
+                """
+            ).fetchall()
+        )
+
+        # Monthly revenue & profit (from deal breakdown when authorized)
+        monthly_rev_profit = []
+        fin_summary = None
+        if can_fin:
+            fin_summary = get_management_financial_summary(db_path)
+            by_month = {}
+            for db_item in fin_summary.get("deal_breakdown", []):
+                if date_from and db_item["created_at"][:10] < date_from:
+                    continue
+                if date_to and db_item["created_at"][:10] > date_to:
+                    continue
+                m = (db_item["created_at"] or "")[:7]
+                if not m:
+                    continue
+                if m not in by_month:
+                    by_month[m] = {"month": m, "revenue_usd": Decimal("0.00"), "profit_usd": Decimal("0.00")}
+                by_month[m]["revenue_usd"] += round_usd(db_item["invoiced_usd"])
+                by_month[m]["profit_usd"] += round_usd(db_item["realized_profit_usd"] if db_item["is_realized"] else db_item["expected_profit_usd"])
+            monthly_rev_profit = [
+                {"month": k, "revenue_usd": float(v["revenue_usd"]), "profit_usd": float(v["profit_usd"])}
+                for k, v in sorted(by_month.items())
+            ]
+
+        # Operational sections
+        recent_inquiries = rows_to_dicts(
+            conn.execute("SELECT id, ref_no, customer_name, vehicle_label, country, priority, status, created_at FROM inquiries ORDER BY created_at DESC LIMIT 6").fetchall()
+        )
+        todays_followups = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT t.id, t.title, t.due_at, t.priority, t.status, c.name AS customer_name
+                FROM tasks t LEFT JOIN customers c ON c.id = t.customer_id
+                WHERE t.status = 'Open' AND (? IN ('owner','manager') OR t.assigned_to = ?)
+                ORDER BY t.due_at ASC LIMIT 6
+                """,
+                (user["role"], user["id"]),
+            ).fetchall()
+        )
+        pending_payments_list = []
+        if user["role"] in ("owner", "manager", "finance", "sales"):
+            pending_payments_list = rows_to_dicts(
+                conn.execute(
+                    """
+                    SELECT p.id, p.payment_ref, p.amount_usd, p.received_date, c.name AS customer_name
+                    FROM payments p JOIN customers c ON c.id = p.customer_id
+                    WHERE p.status = 'Proof Uploaded' ORDER BY p.created_at DESC LIMIT 6
+                    """
+                ).fetchall()
+            )
+        upcoming_shipments_list = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT sh.id, sh.shipment_ref, sh.vessel_name, sh.destination_port, sh.etd, sh.status, c.name AS customer_name
+                FROM shipments sh JOIN customers c ON c.id = sh.customer_id
+                WHERE sh.status != 'Delivered' ORDER BY sh.created_at DESC LIMIT 6
+                """
+            ).fetchall()
+        )
+        expiring_reservations = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT h.id, h.hold_type, h.expires_at, i.stock_id, i.make, i.model, c.name AS customer_name
+                FROM stock_holds h
+                JOIN inventory i ON i.id = h.inventory_id
+                LEFT JOIN customers c ON c.id = h.customer_id
+                WHERE h.status = 'Active' ORDER BY h.expires_at ASC LIMIT 6
+                """
+            ).fetchall()
+        )
+        recent_completed_deals = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT d.id, d.deal_no, d.title, d.expected_value_usd, d.won_at, c.name AS customer_name
+                FROM deals d JOIN customers c ON c.id = d.customer_id
+                WHERE d.stage = 'Won' AND d.is_archived = 0 ORDER BY COALESCE(d.won_at, d.updated_at) DESC LIMIT 6
+                """
+            ).fetchall()
+        )
 
         res = {
             "role": user["role"],
             "kpis": {
+                "total_customers": total_customers,
+                "new_leads": new_leads,
                 "unassigned_leads": unassigned_leads,
                 "tasks_today": my_tasks_today,
                 "overdue_tasks": overdue_tasks,
+                "active_deals": open_deals,
                 "open_deals": open_deals,
                 "won_deals": won_deals,
                 "conversion_rate_pct": round((won_deals / total_deals * 100), 1) if total_deals else 0.0,
                 "inventory_available": inv_counts.get("Available", 0) + inv_counts.get("New Arrival", 0),
                 "inventory_reserved": inv_counts.get("Reserved", 0) + inv_counts.get("On Hold", 0),
                 "inventory_sold": inv_counts.get("Sold", 0),
+                "monthly_sales_usd": f"{monthly_sales_usd:.2f}" if can_fin else None,
                 "upcoming_shipments": upcoming_shipments,
-                "pending_payment_verifications": pending_payments,
+                "pending_payment_verifications": pending_payments_cnt,
+            },
+            "charts": {
+                "monthly_revenue_profit": monthly_rev_profit,
+                "pipeline_funnel": pipeline_funnel,
+                "country_sales": country_sales if can_fin else [{"country": x["country"], "orders_count": x["orders_count"]} for x in country_sales],
+                "inventory_distribution": inventory_distribution,
+                "lead_conversion_trends": lead_conversion_trends,
+                "employee_performance": employee_performance,
+            },
+            "operational": {
+                "recent_inquiries": recent_inquiries,
+                "todays_followups": todays_followups,
+                "pending_payments": pending_payments_list,
+                "upcoming_shipments": upcoming_shipments_list,
+                "expiring_reservations": expiring_reservations,
+                "recent_completed_deals": recent_completed_deals,
             },
         }
-        if user["role"] in ("owner", "manager", "finance"):
-            res["financials"] = get_management_financial_summary(db_path)
+        if fin_summary is not None:
+            res["financials"] = fin_summary
         return res
+
+
+def get_reports_analytics(filters: dict, user: dict, db_path: str = None) -> dict:
+    """Comprehensive analytics endpoint for Reports & Analytics (respects RBAC)."""
+    can_fin = user["role"] in ("owner", "manager", "finance")
+    date_from = (filters.get("date_from") or "").strip()
+    date_to = (filters.get("date_to") or "").strip()
+    group_by = (filters.get("group_by") or "monthly").strip().lower()
+    country_f = (filters.get("country") or "").strip().lower()
+    staff_f = (filters.get("staff_id") or "").strip()
+    cat_f = (filters.get("category") or "").strip().lower()
+
+    def _bucket(iso_str: str) -> str:
+        if not iso_str:
+            return "Unknown"
+        d = iso_str[:10]
+        if group_by == "daily":
+            return d
+        if group_by == "yearly":
+            return d[:4]
+        if group_by == "weekly":
+            return d[:7] + " W" + str((int(d[8:10]) - 1) // 7 + 1)
+        return d[:7]
+
+    with readonly(db_path) as conn:
+        # Lead source performance
+        inq_where = ["1=1"]
+        inq_params = []
+        if date_from:
+            inq_where.append("substr(created_at,1,10) >= ?")
+            inq_params.append(date_from)
+        if date_to:
+            inq_where.append("substr(created_at,1,10) <= ?")
+            inq_params.append(date_to)
+        if staff_f:
+            inq_where.append("assigned_staff_id = ?")
+            inq_params.append(staff_f)
+        if country_f:
+            inq_where.append("lower(country) LIKE ?")
+            inq_params.append(f"%{country_f}%")
+        lead_sources = rows_to_dicts(
+            conn.execute(
+                f"""
+                SELECT source, COUNT(*) AS total,
+                       SUM(CASE WHEN status='Converted' THEN 1 ELSE 0 END) AS converted
+                FROM inquiries WHERE {' AND '.join(inq_where)}
+                GROUP BY source ORDER BY total DESC
+                """,
+                inq_params,
+            ).fetchall()
+        )
+
+        # Inventory aging & best-selling vehicles
+        inv_where = ["1=1"]
+        inv_params = []
+        if cat_f:
+            inv_where.append("lower(category) = ?")
+            inv_params.append(cat_f)
+        inventory_aging = rows_to_dicts(
+            conn.execute(
+                f"""
+                SELECT stock_id, make, model, year, category, status,
+                       CAST(julianday('now') - julianday(substr(created_at,1,10)) AS INTEGER) AS age_days,
+                       sale_price_usd
+                FROM inventory WHERE {' AND '.join(inv_where)}
+                ORDER BY age_days DESC LIMIT 50
+                """,
+                inv_params,
+            ).fetchall()
+        )
+        best_selling = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT make, model, COUNT(*) AS units_sold
+                FROM inventory WHERE status = 'Sold'
+                GROUP BY make, model ORDER BY units_sold DESC LIMIT 15
+                """
+            ).fetchall()
+        )
+
+        # Repeat customers
+        repeat_customers = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT c.customer_code, c.name, c.country,
+                       COUNT(o.id) AS order_count,
+                       COALESCE(SUM(CAST(o.total_usd AS REAL)), 0) AS total_usd
+                FROM customers c JOIN orders o ON o.customer_id = c.id
+                WHERE o.status != 'Cancelled'
+                GROUP BY c.id HAVING order_count >= 1
+                ORDER BY order_count DESC, total_usd DESC LIMIT 20
+                """
+            ).fetchall()
+        )
+        if not can_fin:
+            for rc in repeat_customers:
+                rc.pop("total_usd", None)
+
+        # Shipment performance
+        shipment_perf = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT status, shipping_method, COUNT(*) AS count
+                FROM shipments GROUP BY status, shipping_method
+                """
+            ).fetchall()
+        )
+
+        # Country-wise & Employee performance
+        country_perf = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT COALESCE(NULLIF(c.country,''),'Unspecified') AS country,
+                       COUNT(o.id) AS orders_count,
+                       COALESCE(SUM(CAST(o.total_usd AS REAL)), 0) AS sales_usd
+                FROM orders o JOIN customers c ON c.id = o.customer_id
+                WHERE o.status != 'Cancelled'
+                GROUP BY COALESCE(NULLIF(c.country,''),'Unspecified')
+                ORDER BY sales_usd DESC
+                """
+            ).fetchall()
+        )
+        if not can_fin:
+            for cp in country_perf:
+                cp.pop("sales_usd", None)
+
+        emp_perf = rows_to_dicts(
+            conn.execute(
+                """
+                SELECT s.id, s.name, s.role,
+                       (SELECT COUNT(*) FROM inquiries i WHERE i.assigned_staff_id = s.id) AS leads,
+                       (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.is_archived = 0) AS deals,
+                       (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.stage = 'Won' AND d.is_archived = 0) AS won_deals
+                FROM staff s WHERE s.status = 'Active'
+                """
+            ).fetchall()
+        )
+
+        # Financial & time-series sales/profitability (authorized roles only)
+        financials = None
+        sales_series = []
+        outstanding_orders = []
+        if can_fin:
+            financials = get_management_financial_summary(db_path)
+            buckets = {}
+            for bd in financials.get("deal_breakdown", []):
+                d_str = (bd.get("created_at") or "")[:10]
+                if date_from and d_str < date_from:
+                    continue
+                if date_to and d_str > date_to:
+                    continue
+                b = _bucket(bd.get("created_at") or "")
+                if b not in buckets:
+                    buckets[b] = {"period": b, "orders": 0, "sales_usd": Decimal("0.00"), "cogs_usd": Decimal("0.00"), "profit_usd": Decimal("0.00")}
+                buckets[b]["orders"] += 1
+                buckets[b]["sales_usd"] += round_usd(bd["invoiced_usd"])
+                buckets[b]["cogs_usd"] += round_usd(bd["cogs_usd"])
+                buckets[b]["profit_usd"] += round_usd(bd["realized_profit_usd"] if bd["is_realized"] else bd["expected_profit_usd"])
+                inv_a = round_usd(bd["invoiced_usd"])
+                paid_a = round_usd(bd["verified_paid_usd"])
+                if inv_a > paid_a:
+                    outstanding_orders.append({
+                        "order_no": bd["order_no"],
+                        "customer_name": bd["customer_name"],
+                        "invoiced_usd": bd["invoiced_usd"],
+                        "verified_paid_usd": bd["verified_paid_usd"],
+                        "balance_usd": f"{(inv_a - paid_a):.2f}",
+                        "status": bd["status"],
+                    })
+            sales_series = [
+                {
+                    "period": k,
+                    "orders": v["orders"],
+                    "sales_usd": f"{v['sales_usd']:.2f}",
+                    "cogs_usd": f"{v['cogs_usd']:.2f}",
+                    "profit_usd": f"{v['profit_usd']:.2f}",
+                }
+                for k, v in sorted(buckets.items())
+            ]
+
+        return {
+            "can_financials": can_fin,
+            "financials": financials,
+            "sales_series": sales_series,
+            "outstanding_orders": outstanding_orders,
+            "country_performance": country_perf,
+            "employee_performance": emp_perf,
+            "lead_sources": lead_sources,
+            "inventory_aging": inventory_aging,
+            "best_selling": best_selling,
+            "repeat_customers": repeat_customers,
+            "shipment_performance": shipment_perf,
+        }
 
 
 def export_csv_bytes(kind: str, user: dict, db_path: str = None) -> bytes:

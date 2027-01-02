@@ -8,10 +8,10 @@
   <style>
     :root {
       --navy: #0A0F24;
-      --navy-2: #121a3a;
-      --card: #161f42;
-      --card-2: #1d2752;
-      --border: rgba(255, 255, 255, 0.1);
+      --navy-2: #111836;
+      --card: #151E40;
+      --card-2: #1B254F;
+      --border: rgba(255, 255, 255, 0.11);
       --gold: #FFD400;
       --gold-dark: #d9b400;
       --text: #F8FAFC;
@@ -22,6 +22,8 @@
       --info: #38BDF8;
       --font-h: 'Poppins', system-ui, sans-serif;
       --font-b: 'Inter', system-ui, sans-serif;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
     }
     * { box-sizing: border-box; }
     body {
@@ -30,18 +32,21 @@
       color: var(--text);
       font-family: var(--font-b);
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.55;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
     a { color: var(--gold); text-decoration: none; }
     a:hover { text-decoration: underline; }
     :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-    h1, h2, h3, h4 { font-family: var(--font-h); margin: 0 0 8px; }
+    h1, h2, h3, h4 { font-family: var(--font-h); margin: 0 0 8px; letter-spacing: -0.01em; }
+    h2 { font-size: 20px; font-weight: 700; }
+    h3 { font-size: 15px; font-weight: 600; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--card-2); color: var(--text); font: 600 13px var(--font-b);
-      cursor: pointer; transition: all .15s ease; white-space: nowrap;
+      cursor: pointer; transition: border-color .15s ease, color .15s ease, background .15s ease; white-space: nowrap;
     }
     .btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -53,68 +58,97 @@
 
     .inp, select.inp, textarea.inp {
       width: 100%; min-height: 38px; padding: 7px 11px; border-radius: 8px;
-      border: 1px solid var(--border); background: #0e142f; color: var(--text);
-      font: 400 13.5px var(--font-b);
+      border: 1px solid var(--border); background: #0d132c; color: var(--text);
+      font: 400 13.5px var(--font-b); transition: border-color .15s ease;
     }
+    .inp:focus, select.inp:focus, textarea.inp:focus { border-color: var(--gold); outline: none; }
     textarea.inp { min-height: 76px; resize: vertical; }
-    label.lbl { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+    label.lbl { display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
 
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
-      margin-bottom: 16px;
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px;
+      margin-bottom: 16px; box-shadow: var(--shadow);
     }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
 
-    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; cursor: pointer; transition: border-color .15s; }
-    .kpi:hover { border-color: var(--gold); }
-    .kpi__lbl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-    .kpi__val { font: 700 24px var(--font-h); color: #fff; margin-top: 4px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+    .kpi:hover { border-color: var(--gold); transform: translateY(-1px); }
+    .kpi__lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+    .kpi__val { font: 700 22px var(--font-h); color: #fff; margin-top: 4px; }
     .kpi__val--gold { color: var(--gold); }
+    .kpi__sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
     .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { background: var(--navy-2); color: var(--muted); text-align: left; padding: 10px 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { background: var(--navy-2); color: var(--muted); text-align: left; padding: 10px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--border); white-space: nowrap; }
     td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: top; }
     tr:last-child td { border-bottom: 0; }
-    tr:hover td { background: rgba(255,255,255,.02); }
+    tr:hover td { background: rgba(255,255,255,.025); }
 
-    .pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,.09); color: #e2e8f0; white-space: nowrap; }
+    .pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,.09); color: #e2e8f0; white-space: nowrap; }
     .pill--gold { background: rgba(255,212,0,.18); color: var(--gold); }
     .pill--ok { background: rgba(16,185,129,.18); color: #34d399; }
     .pill--warn { background: rgba(245,158,11,.18); color: #fbbf24; }
     .pill--err { background: rgba(239,68,68,.18); color: #f87171; }
     .pill--info { background: rgba(56,189,248,.18); color: #7dd3fc; }
 
-    /* Shell layout */
-    .shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100vh; }
+    /* Shell & Collapsible Sidebar */
+    .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
     .side {
-      background: #080c1d; border-right: 1px solid var(--border); padding: 16px 12px;
+      background: #080c1d; border-right: 1px solid var(--border); padding: 14px 10px;
       display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
     }
-    .side__brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    .side__brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
     .side__brand img { height: 34px; width: auto; }
+    .nav-grp__hd {
+      display: flex; align-items: center; justify-content: space-between; width: 100%; background: none; border: 0;
+      color: var(--muted); font: 700 10.5px var(--font-h); letter-spacing: .07em; text-transform: uppercase;
+      padding: 8px 10px 4px; cursor: pointer; margin-top: 4px;
+    }
+    .nav-grp__hd:hover { color: #fff; }
+    .nav-grp__items { display: flex; flex-direction: column; gap: 2px; }
+    .nav-grp.is-collapsed .nav-grp__items { display: none; }
     .nav-btn {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      width: 100%; text-align: left; background: none; border: 0; color: var(--muted);
-      padding: 9px 11px; border-radius: 8px; cursor: pointer; font: 500 13.5px var(--font-b);
+      width: 100%; text-align: left; background: none; border: 0; color: #cbd5e1;
+      padding: 8px 10px; border-radius: 8px; cursor: pointer; font: 500 13px var(--font-b); transition: background .15s, color .15s;
     }
-    .nav-btn:hover { background: rgba(255,255,255,.05); color: #fff; }
-    .nav-btn.is-on { background: rgba(255,212,0,.14); color: var(--gold); font-weight: 600; }
+    .nav-btn__left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+    .nav-btn svg { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.85; }
+    .nav-btn:hover { background: rgba(255,255,255,.06); color: #fff; }
+    .nav-btn.is-on { background: rgba(255,212,0,.15); color: var(--gold); font-weight: 600; }
 
     .main { display: flex; flex-direction: column; min-width: 0; }
     .topbar {
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
-      padding: 12px 20px; background: var(--navy-2); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; background: var(--navy-2); border-bottom: 1px solid var(--border);
       position: sticky; top: 0; z-index: 30;
     }
-    .content { padding: 20px; max-width: 1440px; width: 100%; margin: 0 auto; }
+    .content { padding: 20px; max-width: 1480px; width: 100%; margin: 0 auto; }
 
-    .kanban { display: grid; grid-template-columns: repeat(5, minmax(230px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
-    .k-col { background: var(--navy-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-height: 220px; }
-    .k-col__hd { font: 600 12.5px var(--font-h); color: var(--gold); margin-bottom: 8px; display: flex; justify-content: space-between; }
-    .k-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px; }
+    .tab-btn { background: var(--card-2); border: 1px solid var(--border); color: #cbd5e1; padding: 6px 12px; border-radius: 8px; font: 600 12.5px var(--font-b); cursor: pointer; }
+    .tab-btn.is-on { background: var(--gold); color: var(--navy); border-color: var(--gold); }
+
+    .inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .inv-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+    .inv-card__img { width: 100%; height: 165px; object-fit: cover; background: #0b1026; }
+    .inv-card__body { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+
+    .kanban { display: grid; grid-template-columns: repeat(5, minmax(240px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+    .k-col { background: var(--navy-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-height: 240px; }
+    .k-col.is-over { border: 1px dashed var(--gold); }
+    .k-col__hd { font: 600 12.5px var(--font-h); color: var(--gold); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .k-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; cursor: grab; }
+
+    .chart-bar-row { display: grid; grid-template-columns: 120px 1fr 85px; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; }
+    .chart-bar-track { height: 10px; background: rgba(255,255,255,.07); border-radius: 99px; overflow: hidden; }
+    .chart-bar-fill { height: 100%; background: var(--gold); border-radius: 99px; }
+
+    .avatar { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,212,0,.18); color: var(--gold); border: 1px solid rgba(255,212,0,.45); display: inline-flex; align-items: center; justify-content: center; font: 700 16px var(--font-h); flex-shrink: 0; }
 
     .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at top, #182352, var(--navy)); }
     .auth-box { width: min(440px, 100%); background: var(--card); border: 1px solid var(--border); border-top: 4px solid var(--gold); border-radius: 14px; padding: 28px; }
@@ -130,9 +164,13 @@
 
     .toast { position: fixed; right: 20px; bottom: 20px; z-index: 200; background: var(--gold); color: var(--navy); padding: 10px 16px; border-radius: 10px; font-weight: 700; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
 
+    @media (max-width: 1024px) {
+      .shell { grid-template-columns: 215px minmax(0, 1fr); }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (max-width: 960px) {
       .shell { grid-template-columns: 1fr; }
-      .side { position: fixed; left: -260px; width: 240px; z-index: 80; transition: left .2s; }
+      .side { position: fixed; left: -270px; width: 255px; z-index: 80; transition: left .2s ease; }
       .side.is-open { left: 0; }
       .grid-2, .grid-3 { grid-template-columns: 1fr; }
     }
@@ -140,6 +178,12 @@
       .topbar { padding: 10px 12px; gap: 8px; }
       .topbar > div { flex-wrap: wrap; gap: 6px !important; }
       .content { padding: 12px; }
+      #global-search { width: 100% !important; }
+    }
+    @media print {
+      .side, .topbar, .btn, .tabs { display: none !important; }
+      body { background: #fff; color: #000; }
+      .card { border: 1px solid #ccc; box-shadow: none; background: #fff; color: #000; }
     }
   </style>
 </head>
@@ -163,6 +207,11 @@
       modal: null,
       mobileNavOpen: false,
       dealsView: "kanban",
+      invView: "list",
+      custTab: "overview",
+      collapsedGroups: {},
+      dashFilters: { date_from: "", date_to: "" },
+      reportFilters: { date_from: "", date_to: "", group_by: "monthly", staff_id: "", country: "", category: "" },
       filters: {
         leads: { q: "", unassigned: false, status: "", priority: "", page: 1, per_page: 25 },
         customers: { q: "", page: 1, per_page: 25 },
@@ -178,25 +227,81 @@
       data: {}
     };
 
-    var NAV_ITEMS = [
-      { path: "/crm/", label: "Dashboard", perm: null },
-      { path: "/crm/leads", label: "Lead Inbox", perm: "leads.view" },
-      { path: "/crm/customers", label: "Customers", perm: "customers.view" },
-      { path: "/crm/deals", label: "Deals Pipeline", perm: "deals.view" },
-      { path: "/crm/tasks", label: "Tasks & Follow-ups", perm: "tasks.view" },
-      { path: "/crm/inventory", label: "Inventory & Holds", perm: "inventory.view" },
-      { path: "/crm/sourcing", label: "Sourcing Requests", perm: "sourcing.view" },
-      { path: "/crm/quotes", label: "Quotes & Freight", perm: "quotes.view" },
-      { path: "/crm/orders", label: "Orders & Invoices", perm: "orders.view" },
-      { path: "/crm/finance", label: "Payments & Profit", perm: "payments.view" },
-      { path: "/crm/shipments", label: "Export & Logistics", perm: "shipments.view" },
-      { path: "/crm/documents", label: "Documents", perm: "documents.view" },
-      { path: "/crm/reports", label: "Reports & CSV", perm: "reports.view" },
-      { path: "/crm/staff", label: "Staff & Roles", perm: "staff.view" },
-      { path: "/crm/settings", label: "Company & Bank", perm: "settings.view" },
-      { path: "/crm/audit", label: "Audit Trail", perm: "audit.view" },
-      { path: "/crm/migration", label: "Migration & Backup", perm: "migration.manage" }
+    var NAV_GROUPS = [
+      {
+        id: "dash", label: "Dashboard",
+        items: [{ path: "/crm/", label: "Dashboard", icon: "grid", perm: null }]
+      },
+      {
+        id: "sales", label: "Sales & CRM",
+        items: [
+          { path: "/crm/leads", label: "Lead Inbox", icon: "inbox", perm: "leads.view" },
+          { path: "/crm/customers", label: "Customers", icon: "users", perm: "customers.view" },
+          { path: "/crm/deals", label: "Deals Pipeline", icon: "briefcase", perm: "deals.view" },
+          { path: "/crm/tasks", label: "Tasks & Follow-ups", icon: "check", perm: "tasks.view" }
+        ]
+      },
+      {
+        id: "inv", label: "Inventory",
+        items: [
+          { path: "/crm/inventory", label: "Vehicles & Holds", icon: "truck", perm: "inventory.view" },
+          { path: "/crm/sourcing", label: "Sourcing Requests", icon: "search", perm: "sourcing.view" }
+        ]
+      },
+      {
+        id: "fin", label: "Finance",
+        items: [
+          { path: "/crm/quotes", label: "Quotes & Freight", icon: "file", perm: "quotes.view" },
+          { path: "/crm/orders", label: "Orders & Invoices", icon: "receipt", perm: "orders.view" },
+          { path: "/crm/finance", label: "Payments & Profit", icon: "dollar", perm: "payments.view" }
+        ]
+      },
+      {
+        id: "log", label: "Logistics",
+        items: [
+          { path: "/crm/shipments", label: "Shipments", icon: "ship", perm: "shipments.view" },
+          { path: "/crm/documents", label: "Documents", icon: "folder", perm: "documents.view" }
+        ]
+      },
+      {
+        id: "mgmt", label: "Management",
+        items: [
+          { path: "/crm/reports", label: "Reports & Analytics", icon: "chart", perm: "reports.view" },
+          { path: "/crm/staff", label: "Staff & Roles", icon: "shield", perm: "staff.view" },
+          { path: "/crm/audit", label: "Audit Trail", icon: "lock", perm: "audit.view" }
+        ]
+      },
+      {
+        id: "cfg", label: "Settings",
+        items: [
+          { path: "/crm/settings", label: "Company & Bank", icon: "bank", perm: "settings.view" },
+          { path: "/crm/migration", label: "Migration & Backup", icon: "db", perm: "migration.manage" }
+        ]
+      }
     ];
+
+    function ico(name) {
+      var paths = {
+        grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+        inbox: '<path d="M4 4h16v12h-4l-2 3h-4l-2-3H4z"/>',
+        users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
+        check: '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+        truck: '<rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+        search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+        file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+        receipt: '<path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/>',
+        dollar: '<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+        ship: '<path d="M2 20l2-7h16l2 7z"/><path d="M6 13V6h12v7"/><path d="M12 6V2"/>',
+        folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+        chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+        shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+        lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+        bank: '<polygon points="12 2 2 7 22 7 12 2"/><line x1="4" y1="10" x2="4" y2="18"/><line x1="10" y1="10" x2="10" y2="18"/><line x1="14" y1="10" x2="14" y2="18"/><line x1="20" y1="10" x2="20" y2="18"/><line x1="2" y1="21" x2="22" y2="21"/>',
+        db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'
+      };
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[name] || paths.grid}</svg>`;
+    }
 
     function esc(v) {
       return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
@@ -346,7 +451,10 @@
       var r = S.route.replace(/\/+$/, "") || "/crm";
       try {
         if (r === "/crm") {
-          S.data.dash = await api("/api/crm/dashboard");
+          var dp = new URLSearchParams();
+          if (S.dashFilters.date_from) dp.set("date_from", S.dashFilters.date_from);
+          if (S.dashFilters.date_to) dp.set("date_to", S.dashFilters.date_to);
+          S.data.dash = await api("/api/crm/dashboard" + (dp.toString() ? "?" + dp.toString() : ""));
         } else if (r === "/crm/leads") {
           var lf = S.filters.leads;
           var lp = new URLSearchParams();
@@ -404,6 +512,7 @@
         } else if (r === "/crm/finance") {
           S.data.payments = await api("/api/crm/payments");
           S.data.invoices = await api("/api/crm/invoices");
+          if (can("orders.view")) S.data.orders = await api("/api/crm/orders");
           if (can("expenses.view")) S.data.expenses = await api("/api/crm/expenses");
           if (can("reports.profit")) S.data.financial = await api("/api/crm/reports/financial");
         } else if (r === "/crm/shipments") {
@@ -414,7 +523,12 @@
           if (can("customers.view")) S.data.customers = await api("/api/crm/customers");
           if (can("orders.view")) S.data.orders = await api("/api/crm/orders");
         } else if (r === "/crm/reports") {
-          S.data.dash = await api("/api/crm/dashboard");
+          var rp = new URLSearchParams();
+          Object.keys(S.reportFilters).forEach(function (k) {
+            if (S.reportFilters[k]) rp.set(k, S.reportFilters[k]);
+          });
+          S.data.reports = await api("/api/crm/reports/analytics?" + rp.toString());
+          if (can("staff.view")) S.data.staff = await api("/api/crm/staff");
         } else if (r === "/crm/staff") {
           S.data.staff = await api("/api/crm/staff");
         } else if (r === "/crm/settings") {
@@ -506,10 +620,25 @@
 
     function renderShell() {
       var curPath = S.route.replace(/\/+$/, "") || "/crm";
-      var navHtml = NAV_ITEMS.filter(function (n) { return can(n.perm); }).map(function (n) {
-        var norm = n.path.replace(/\/+$/, "") || "/crm";
-        var active = (curPath === norm) || (norm !== "/crm" && curPath.indexOf(norm + "/") === 0);
-        return `<button class="nav-btn ${active ? "is-on" : ""}" data-nav="${esc(n.path)}"><span>${esc(n.label)}</span></button>`;
+      var navHtml = NAV_GROUPS.map(function (grp) {
+        var visible = grp.items.filter(function (n) { return can(n.perm); });
+        if (!visible.length) return "";
+        var collapsed = !!S.collapsedGroups[grp.id];
+        return `<div class="nav-grp ${collapsed ? "is-collapsed" : ""}">
+          <button type="button" class="nav-grp__hd" data-grp="${esc(grp.id)}">
+            <span>${esc(grp.label)}</span>
+            <span>${collapsed ? "+" : "−"}</span>
+          </button>
+          <div class="nav-grp__items">
+            ${visible.map(function (n) {
+              var norm = n.path.replace(/\/+$/, "") || "/crm";
+              var active = (curPath === norm) || (norm !== "/crm" && curPath.indexOf(norm + "/") === 0);
+              return `<button class="nav-btn ${active ? "is-on" : ""}" data-nav="${esc(n.path)}">
+                <span class="nav-btn__left">${ico(n.icon)}<span>${esc(n.label)}</span></span>
+              </button>`;
+            }).join("")}
+          </div>
+        </div>`;
       }).join("");
 
       var bodyHtml = "";
@@ -543,7 +672,9 @@
                 <strong style="font-family:var(--font-h);">Abbasi Auto Machinery · CRM</strong>
                 <span class="pill pill--gold">${esc(S.user.role.toUpperCase())}</span>
               </div>
-              <div style="display:flex;align-items:center;gap:10px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <input class="inp" id="global-search" placeholder="Quick search leads, stock, orders..." style="width:210px;min-height:32px;font-size:12.5px;" />
+                <button class="btn btn--gold btn--sm" id="btn-quick-create">+ Quick</button>
                 <button class="btn btn--sm" id="btn-notif">🔔 ${S.unreadCount}</button>
                 <span style="font-size:12.5px;color:var(--muted);">${esc(S.user.name)}</span>
                 <button class="btn btn--sm" id="btn-security">Security</button>
@@ -581,32 +712,98 @@
       return `<div class="card"><h2>Page not found</h2><button class="btn" data-nav="/crm/">Go to Dashboard</button></div>`;
     }
 
+    function renderBarChart(rows, labelKey, valKey, formatFn) {
+      rows = arr(rows);
+      if (!rows.length) return '<p style="color:var(--muted);font-size:12.5px;">No data available yet.</p>';
+      var maxVal = Math.max.apply(null, rows.map(function (r) { return Number(r[valKey] || 0); }).concat([1]));
+      return rows.map(function (r) {
+        var v = Number(r[valKey] || 0);
+        var pct = Math.max(4, Math.round((v / maxVal) * 100));
+        return `<div class="chart-bar-row">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r[labelKey])}</span>
+          <div class="chart-bar-track"><div class="chart-bar-fill" style="width:${pct}%"></div></div>
+          <span style="text-align:right;font-weight:600;">${esc(formatFn ? formatFn(v, r) : v)}</span>
+        </div>`;
+      }).join("");
+    }
+
     function viewDashboard() {
-      var d = S.data.dash || { kpis: {} };
+      var d = S.data.dash || { kpis: {}, charts: {}, operational: {} };
       var k = d.kpis || {};
+      var ch = d.charts || {};
+      var op = d.operational || {};
       var fin = d.financials;
+      var hr = new Date().getHours();
+      var greet = hr < 12 ? "Good morning" : (hr < 18 ? "Good afternoon" : "Good evening");
       return `
-        <h2>Operations Dashboard</h2>
-        <p style="color:var(--muted);margin-bottom:16px;">Live database overview · Timezone: Asia/Tokyo (stored in UTC)</p>
-        <div class="grid-4" style="margin-bottom:16px;">
-          <div class="kpi" data-nav="/crm/leads"><div class="kpi__lbl">Unassigned Leads</div><div class="kpi__val kpi__val--gold">${esc(k.unassigned_leads || 0)}</div></div>
-          <div class="kpi" data-nav="/crm/tasks"><div class="kpi__lbl">Tasks Today / Overdue</div><div class="kpi__val">${esc(k.tasks_today || 0)} / <span style="color:var(--err)">${esc(k.overdue_tasks || 0)}</span></div></div>
-          <div class="kpi" data-nav="/crm/deals"><div class="kpi__lbl">Open Deals / Won</div><div class="kpi__val">${esc(k.open_deals || 0)} / <span style="color:var(--ok)">${esc(k.won_deals || 0)}</span></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+          <div>
+            <h2>${esc(greet)}, ${esc((S.user && S.user.name) || "Team")}</h2>
+            <p style="color:var(--muted);margin:0;">Operations Dashboard · Live database overview · Asia/Tokyo</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+            <div><label class="lbl">From</label><input class="inp" id="dash-from" type="date" value="${esc(S.dashFilters.date_from)}" style="width:140px;min-height:32px;" /></div>
+            <div><label class="lbl">To</label><input class="inp" id="dash-to" type="date" value="${esc(S.dashFilters.date_to)}" style="width:140px;min-height:32px;" /></div>
+            <button class="btn btn--sm" id="btn-dash-apply">Apply</button>
+            ${can("leads.manage") ? `<button class="btn btn--gold btn--sm" data-nav="/crm/leads">+ Lead</button>` : ""}
+            ${can("quotes.manage") ? `<button class="btn btn--sm" data-nav="/crm/quotes">+ Quote</button>` : ""}
+            ${can("tasks.manage") ? `<button class="btn btn--sm" data-nav="/crm/tasks">+ Task</button>` : ""}
+          </div>
+        </div>
+        <div class="grid-5" style="margin-bottom:16px;">
+          <div class="kpi" data-nav="/crm/customers"><div class="kpi__lbl">Total Customers</div><div class="kpi__val">${esc(k.total_customers || 0)}</div></div>
+          <div class="kpi" data-nav="/crm/leads"><div class="kpi__lbl">New / Unassigned Leads</div><div class="kpi__val kpi__val--gold">${esc(k.new_leads || 0)} / ${esc(k.unassigned_leads || 0)}</div></div>
+          <div class="kpi" data-nav="/crm/deals"><div class="kpi__lbl">Open Deals / Won</div><div class="kpi__val">${esc(k.open_deals || 0)} / <span style="color:var(--ok)">${esc(k.won_deals || 0)}</span></div><div class="kpi__sub">Conv: ${esc(k.conversion_rate_pct || 0)}%</div></div>
           <div class="kpi" data-nav="/crm/inventory"><div class="kpi__lbl">Stock Avail / Res / Sold</div><div class="kpi__val">${esc(k.inventory_available || 0)} / ${esc(k.inventory_reserved || 0)} / ${esc(k.inventory_sold || 0)}</div></div>
-          <div class="kpi" data-nav="/crm/shipments"><div class="kpi__lbl">Active Shipments</div><div class="kpi__val">${esc(k.upcoming_shipments || 0)}</div></div>
+          <div class="kpi" data-nav="/crm/tasks"><div class="kpi__lbl">Follow-ups Today / Overdue</div><div class="kpi__val">${esc(k.tasks_today || 0)} / <span style="color:var(--err)">${esc(k.overdue_tasks || 0)}</span></div></div>
+          <div class="kpi" data-nav="/crm/shipments"><div class="kpi__lbl">Pending Shipments</div><div class="kpi__val">${esc(k.upcoming_shipments || 0)}</div></div>
           <div class="kpi" data-nav="/crm/finance"><div class="kpi__lbl">Pending Payment Proofs</div><div class="kpi__val">${esc(k.pending_payment_verifications || 0)}</div></div>
+          ${k.monthly_sales_usd != null ? `<div class="kpi" data-nav="/crm/orders"><div class="kpi__lbl">Monthly Sales</div><div class="kpi__val kpi__val--gold">USD ${esc(fmtUsd(k.monthly_sales_usd))}</div></div>` : ""}
         </div>
         ${fin ? `
+          ${fin.has_incomplete_costs ? `<div class="alert alert--warn"><b>Incomplete Cost Warning:</b> ${esc(fin.incomplete_cost_count)} order(s) have missing vehicle acquisition costs. <a href="#" data-nav="/crm/finance">Review in Payments &amp; Profit →</a></div>` : ""}
           <div class="card">
-            <h3>${esc(fin.report_label)}</h3>
-            <div class="grid-4">
-              <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val">USD ${esc(fin.invoiced_sales_usd)}</div></div>
-              <div><div class="kpi__lbl">Cash Received (Verified)</div><div class="kpi__val" style="color:var(--ok)">USD ${esc(fin.cash_received_usd)}</div></div>
-              <div><div class="kpi__lbl">Outstanding</div><div class="kpi__val" style="color:var(--warn)">USD ${esc(fin.outstanding_usd)}</div></div>
-              <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold">USD ${esc(fin.realized_deal_profit_usd)}</div></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">${esc(fin.report_label)}</h3>
+              <button class="btn btn--sm" data-nav="/crm/finance">Open Deal Profit Breakdown →</button>
+            </div>
+            <div class="grid-5">
+              <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val" data-test="dash-invoiced-sales">USD ${esc(fmtUsd(fin.invoiced_sales_usd))}</div></div>
+              <div><div class="kpi__lbl">Cash Received (Verified)</div><div class="kpi__val" style="color:var(--ok)" data-test="dash-verified-cash">USD ${esc(fmtUsd(fin.cash_received_usd))}</div></div>
+              <div><div class="kpi__lbl">Outstanding</div><div class="kpi__val" style="color:var(--warn)" data-test="dash-outstanding">USD ${esc(fmtUsd(fin.outstanding_usd))}</div></div>
+              <div><div class="kpi__lbl">COGS + Direct Exp</div><div class="kpi__val" data-test="dash-total-cost">USD ${esc(fmtUsd(fin.total_cost_usd))}</div></div>
+              <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold" data-test="dash-realized-profit">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div><div class="kpi__sub">Margin: ${esc(fin.profit_margin_pct || "0.00")}%</div></div>
             </div>
           </div>
         ` : ""}
+        <div class="grid-2">
+          ${fin ? `<div class="card"><h3>Monthly Revenue &amp; Profit</h3>${renderBarChart(ch.monthly_revenue_profit, "month", "revenue_usd", function (v, r) { return "$" + fmtUsd(v) + " / $" + fmtUsd(r.profit_usd); })}</div>` : ""}
+          <div class="card"><h3>Sales Pipeline Funnel</h3>${renderBarChart(ch.pipeline_funnel, "stage", "count", function (v, r) { return v + " ($" + fmtUsd(r.value_usd) + ")"; })}</div>
+          <div class="card"><h3>Country-Wise Export Orders</h3>${renderBarChart(ch.country_sales, "country", "orders_count", function (v, r) { return r.total_usd != null ? (v + " ($" + fmtUsd(r.total_usd) + ")") : (v + " orders"); })}</div>
+          <div class="card"><h3>Inventory Distribution</h3>${renderBarChart(ch.inventory_distribution, "status", "count", function (v, r) { return r.category + ": " + v; })}</div>
+          <div class="card"><h3>Lead Conversion Trends</h3>${renderBarChart(ch.lead_conversion_trends, "month", "total_leads", function (v, r) { return r.converted_leads + "/" + v + " conv"; })}</div>
+          <div class="card"><h3>Employee Performance</h3>${renderBarChart(ch.employee_performance, "name", "deals_count", function (v, r) { return r.won_count + " won / " + v + " deals"; })}</div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Recent Inquiries</h3>
+            ${arr(op.recent_inquiries).map(function (i) { return `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span><b>${esc(i.ref_no)}</b> · ${esc(i.customer_name)}</span><span class="pill">${esc(i.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No recent inquiries.</p>'}
+          </div>
+          <div class="card">
+            <h3>Today's &amp; Upcoming Follow-ups</h3>
+            ${arr(op.todays_followups).map(function (t) { return `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span><b>${esc(t.title)}</b> (${esc(t.customer_name || "General")})</span><small style="color:var(--muted)">${esc(fmtDate(t.due_at, true))}</small></div>`; }).join("") || '<p style="color:var(--muted);">No open follow-ups.</p>'}
+          </div>
+          <div class="card">
+            <h3>Pending Payment Proofs</h3>
+            ${arr(op.pending_payments).map(function (p) { return `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span><b>${esc(p.payment_ref)}</b> · ${esc(p.customer_name)}</span><b>USD ${esc(fmtUsd(p.amount_usd))}</b></div>`; }).join("") || '<p style="color:var(--muted);">No pending payment proofs.</p>'}
+          </div>
+          <div class="card">
+            <h3>Upcoming Shipments &amp; Expiring Holds</h3>
+            ${arr(op.upcoming_shipments).map(function (s) { return `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span>🚢 <b>${esc(s.shipment_ref)}</b> · ${esc(s.destination_port)}</span><span class="pill">${esc(s.status)}</span></div>`; }).join("")}
+            ${arr(op.expiring_reservations).map(function (h) { return `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span>⏳ <b>${esc(h.stock_id)}</b> ${esc(h.make)}</span><small style="color:var(--warn)">${esc(fmtDate(h.expires_at, true))}</small></div>`; }).join("")}
+            ${(!arr(op.upcoming_shipments).length && !arr(op.expiring_reservations).length) ? '<p style="color:var(--muted);">No active shipments or holds.</p>' : ""}
+          </div>
+        </div>
       `;
     }
 
@@ -761,91 +958,142 @@
       var shipments = arr(p.shipments);
       var documents = arr(p.documents);
 
+      var initials = (c.name || "C").trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0] ? w[0].toUpperCase() : ""; }).join("") || "C";
+      var lifetimeUsd = orders.filter(function (o) { return o.status !== "Cancelled"; }).reduce(function (acc, o) { return acc + Number(o.total_usd || 0); }, 0);
+      var verifiedPaidUsd = payments.filter(function (pm) { return pm.status === "Verified"; }).reduce(function (acc, pm) { return acc + Number(pm.amount_usd || 0); }, 0);
+      var outstandingUsd = Math.max(0, lifetimeUsd - verifiedPaidUsd);
+      var activeDeals = deals.filter(function (d) { return d.stage !== "Won" && d.stage !== "Lost"; }).length;
+      var lastComm = communications.length ? communications[0] : null;
+      var openTasks = tasks.filter(function (t) { return t.status === "Open"; });
+      var nextTask = openTasks.length ? openTasks[0] : null;
+      var waNum = String(c.phone || "").replace(/[^0-9]/g, "");
+      var tab = S.custTab || "overview";
+
+      var tabsList = [
+        ["overview", "Overview"],
+        ["deals", "Deals (" + deals.length + ")"],
+        ["quotes", "Quotations (" + quotes.length + ")"],
+        ["orders", "Orders (" + orders.length + ")"],
+        ["invoices", "Invoices (" + invoices.length + ")"],
+        ["payments", "Payments (" + payments.length + ")"],
+        ["shipments", "Shipments (" + shipments.length + ")"],
+        ["documents", "Documents (" + documents.length + ")"],
+        ["comms", "Communications (" + communications.length + ")"],
+        ["timeline", "Activity History"]
+      ];
+
+      // Build chronological timeline
+      var timeline = []
+        .concat(inquiries.map(function (i) { return { at: i.created_at, kind: "Inquiry", title: i.ref_no + " · " + (i.vehicle_label || "General"), status: i.status }; }))
+        .concat(deals.map(function (d) { return { at: d.created_at, kind: "Deal", title: d.deal_no + " · " + d.title, status: d.stage }; }))
+        .concat(quotes.map(function (q) { return { at: q.created_at, kind: "Quote", title: q.quote_no + " v" + q.version + " (USD " + fmtUsd(q.total_usd) + ")", status: q.status }; }))
+        .concat(orders.map(function (o) { return { at: o.created_at, kind: "Order", title: o.order_no + " (USD " + fmtUsd(o.total_usd) + ")", status: o.status }; }))
+        .concat(payments.map(function (pm) { return { at: pm.created_at, kind: "Payment", title: pm.payment_ref + " (USD " + fmtUsd(pm.amount_usd) + ")", status: pm.status }; }))
+        .concat(shipments.map(function (s) { return { at: s.created_at, kind: "Shipment", title: s.shipment_ref + " → " + s.destination_port, status: s.status }; }))
+        .concat(communications.map(function (m) { return { at: m.created_at, kind: m.channel, title: m.body, status: m.status }; }))
+        .sort(function (a, b) { return String(b.at || "").localeCompare(String(a.at || "")); });
+
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <div>
-            <button class="btn btn--sm" data-nav="/crm/customers">← Customers</button>
-            <h2 style="margin-top:8px;">${esc(c.name)} <span class="pill pill--gold">${esc(c.customer_code)}</span> <span class="pill">${esc(c.customer_type || "Individual")}</span></h2>
-            <p style="color:var(--muted);margin:0;">${esc(c.company_name || "—")} · ${esc(c.email || "No email")} · ${esc(c.phone || "No phone")} · ${esc(c.country || "—")} (${esc(c.default_port || "TBD")})</p>
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div class="avatar">${esc(initials)}</div>
+            <div>
+              <button class="btn btn--sm" data-nav="/crm/customers" style="margin-bottom:6px;">← Customers</button>
+              <h2 style="margin:0;">${esc(c.name)} <span class="pill pill--gold">${esc(c.customer_code)}</span> <span class="pill">${esc(c.customer_type || "Individual")}</span> <span class="pill pill--info">${esc(c.country || "Global")}</span></h2>
+              <p style="color:var(--muted);margin:3px 0 0;font-size:13px;">${esc(c.company_name || "—")} · ${esc(c.email || "No email")} · ${esc(c.phone || "No phone")} · Port: ${esc(c.default_port || "TBD")}</p>
+            </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${can("deals.manage") ? `<button class="btn btn--gold" id="btn-cust-new-deal" data-cid="${esc(c.id)}">+ New Deal</button>` : ""}
-            ${can("comms.manage") ? `<button class="btn" id="btn-cust-comm" data-cid="${esc(c.id)}">+ Log / Template Message</button>` : ""}
+            ${waNum ? `<a class="btn btn--ok btn--sm" href="https://wa.me/${esc(waNum)}" target="_blank" rel="noopener">WhatsApp ↗</a>` : ""}
+            ${c.email ? `<a class="btn btn--sm" href="mailto:${esc(c.email)}">Email ↗</a>` : ""}
+            ${can("quotes.manage") ? `<button class="btn btn--sm" data-nav="/crm/quotes">+ Create Quote</button>` : ""}
+            ${can("deals.manage") ? `<button class="btn btn--gold btn--sm" id="btn-cust-new-deal" data-cid="${esc(c.id)}">+ New Deal</button>` : ""}
+            ${can("comms.manage") ? `<button class="btn btn--sm" id="btn-cust-comm" data-cid="${esc(c.id)}">+ Log Message</button>` : ""}
           </div>
         </div>
-        <div class="card">
-          <h3>Customer Details &amp; Contacts (${contacts.length})</h3>
-          <div class="grid-4" style="font-size:13px;">
-            <div><span style="color:var(--muted);">Language:</span><br><b>${esc(c.language || "English")}</b></div>
-            <div><span style="color:var(--muted);">Address:</span><br><b>${esc(c.address || "—")}</b></div>
-            <div><span style="color:var(--muted);">Preferences:</span><br><b>${esc(c.preferences || "—")}</b></div>
-            <div><span style="color:var(--muted);">Created:</span><br><b>${esc(fmtDate(c.created_at, true))}</b></div>
-          </div>
-          ${c.notes ? `<p style="margin:10px 0 0;color:var(--muted);font-size:13px;"><b>Notes:</b> ${esc(c.notes)}</p>` : ""}
-          ${contacts.length ? `<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">${contacts.map(function (ct) {
-            return `<div style="font-size:12.5px;padding:3px 0;"><b>${esc(ct.name)}</b> ${ct.role_title ? "(" + esc(ct.role_title) + ")" : ""} · ${esc(ct.email || "—")} · ${esc(ct.phone || "—")} ${ct.is_primary ? '<span class="pill pill--gold">Primary</span>' : ""}</div>`;
-          }).join("")}</div>` : ""}
+
+        <div class="grid-5" style="margin-bottom:14px;">
+          <div class="kpi"><div class="kpi__lbl">Lifetime Purchases</div><div class="kpi__val">USD ${esc(fmtUsd(lifetimeUsd))}</div></div>
+          <div class="kpi"><div class="kpi__lbl">Outstanding Balance</div><div class="kpi__val" style="color:${outstandingUsd > 0 ? "var(--warn)" : "var(--ok)"}">USD ${esc(fmtUsd(outstandingUsd))}</div></div>
+          <div class="kpi"><div class="kpi__lbl">Active Deals</div><div class="kpi__val kpi__val--gold">${esc(activeDeals)}</div></div>
+          <div class="kpi"><div class="kpi__lbl">Last Communication</div><div class="kpi__val" style="font-size:14px;">${lastComm ? esc(lastComm.channel + " · " + fmtDate(lastComm.created_at, false)) : "None"}</div></div>
+          <div class="kpi"><div class="kpi__lbl">Next Follow-up</div><div class="kpi__val" style="font-size:14px;">${nextTask ? esc(fmtDate(nextTask.due_at, true)) : "None scheduled"}</div></div>
         </div>
-        <div class="grid-2">
-          <div class="card">
-            <h3>Deals (${deals.length})</h3>
-            ${deals.map(function (d) {
-              return `<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;">
-                <div><b>${esc(d.deal_no)}</b> · ${esc(d.title)}<br><small style="color:var(--muted)">Stage: ${esc(d.stage)} · USD ${esc(fmtUsd(d.expected_value_usd))} · ${esc(fmtDate(d.created_at, false))}</small></div>
-                <span class="pill pill--gold">${esc(d.stage)}</span>
-              </div>`;
-            }).join("") || '<p style="color:var(--muted);">No deals yet.</p>'}
-          </div>
-          <div class="card">
-            <h3>Communications &amp; Timeline (${communications.length})</h3>
-            ${communications.map(function (m) {
-              return `<div style="padding:8px 0;border-bottom:1px solid var(--border);">
-                <span class="pill">${esc(m.channel)}</span> <span class="pill pill--info">${esc(m.status)}</span> <small style="color:var(--muted)">${esc(fmtDate(m.created_at, true))} by ${esc(m.staff_name || "Staff")}</small>
-                <div style="margin-top:4px;">${esc(m.body)}</div>
-              </div>`;
-            }).join("") || '<p style="color:var(--muted);">No communications logged.</p>'}
-          </div>
+
+        <div class="tabs">
+          ${tabsList.map(function (tb) {
+            return `<button type="button" class="tab-btn ${tab === tb[0] ? "is-on" : ""}" data-ctab="${esc(tb[0])}">${esc(tb[1])}</button>`;
+          }).join("")}
         </div>
-        <div class="grid-2">
+
+        ${tab === "overview" ? `
           <div class="card">
-            <h3>Inquiries (${inquiries.length}) &amp; Tasks (${tasks.length})</h3>
-            ${inquiries.map(function (i) {
-              return `<div style="padding:4px 0;"><b>${esc(i.ref_no)}</b> · ${esc(i.vehicle_label || "General")} · <span class="pill">${esc(i.status)}</span> <small style="color:var(--muted)">${esc(fmtDate(i.created_at, false))}</small></div>`;
-            }).join("") || '<p style="color:var(--muted);">No inquiries linked.</p>'}
-            ${tasks.map(function (t) {
-              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">✅ <b>${esc(t.title)}</b> · Due ${esc(fmtDate(t.due_at, true))} <span class="pill">${esc(t.status)}</span></div>`;
-            }).join("")}
+            <h3>Customer Details &amp; Contacts (${contacts.length})</h3>
+            <div class="grid-4" style="font-size:13px;">
+              <div><span style="color:var(--muted);">Language:</span><br><b>${esc(c.language || "English")}</b></div>
+              <div><span style="color:var(--muted);">Address:</span><br><b>${esc(c.address || "—")}</b></div>
+              <div><span style="color:var(--muted);">Preferences:</span><br><b>${esc(c.preferences || "—")}</b></div>
+              <div><span style="color:var(--muted);">Created:</span><br><b>${esc(fmtDate(c.created_at, true))}</b></div>
+            </div>
+            ${c.notes ? `<p style="margin:10px 0 0;color:var(--muted);font-size:13px;"><b>Notes:</b> ${esc(c.notes)}</p>` : ""}
+            ${contacts.length ? `<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">${contacts.map(function (ct) {
+              return `<div style="font-size:12.5px;padding:3px 0;"><b>${esc(ct.name)}</b> ${ct.role_title ? "(" + esc(ct.role_title) + ")" : ""} · ${esc(ct.email || "—")} · ${esc(ct.phone || "—")} ${ct.is_primary ? '<span class="pill pill--gold">Primary</span>' : ""}</div>`;
+            }).join("")}</div>` : ""}
           </div>
-          <div class="card">
-            <h3>Quotations (${quotes.length}) &amp; Orders (${orders.length})</h3>
-            ${quotes.map(function (q) {
-              return `<div style="padding:4px 0;"><b>${esc(q.quote_no)}</b> v${esc(q.version)} · ${esc(q.trade_terms)} · USD ${esc(fmtUsd(q.total_usd))} · <span class="pill">${esc(q.status)}</span></div>`;
-            }).join("") || '<p style="color:var(--muted);">No quotations yet.</p>'}
-            ${orders.map(function (o) {
-              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);"><b>${esc(o.order_no)}</b> · ${esc(o.trade_terms)} · USD ${esc(fmtUsd(o.total_usd))} · <span class="pill pill--gold">${esc(o.status)}</span></div>`;
-            }).join("")}
+          <div class="grid-2">
+            <div class="card">
+              <h3>Deals (${deals.length})</h3>
+              ${deals.map(function (d) {
+                return `<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;">
+                  <div><b>${esc(d.deal_no)}</b> · ${esc(d.title)}<br><small style="color:var(--muted)">Stage: ${esc(d.stage)} · USD ${esc(fmtUsd(d.expected_value_usd))} · ${esc(fmtDate(d.created_at, false))}</small></div>
+                  <span class="pill pill--gold">${esc(d.stage)}</span>
+                </div>`;
+              }).join("") || '<p style="color:var(--muted);">No deals yet.</p>'}
+            </div>
+            <div class="card">
+              <h3>Communications &amp; Timeline (${communications.length})</h3>
+              ${communications.map(function (m) {
+                return `<div style="padding:8px 0;border-bottom:1px solid var(--border);">
+                  <span class="pill">${esc(m.channel)}</span> <span class="pill pill--info">${esc(m.status)}</span> <small style="color:var(--muted)">${esc(fmtDate(m.created_at, true))} by ${esc(m.staff_name || "Staff")}</small>
+                  <div style="margin-top:4px;">${esc(m.body)}</div>
+                </div>`;
+              }).join("") || '<p style="color:var(--muted);">No communications logged.</p>'}
+            </div>
           </div>
-        </div>
-        <div class="grid-2">
-          <div class="card">
-            <h3>Invoices (${invoices.length}) &amp; Payments (${payments.length})</h3>
-            ${invoices.map(function (inv) {
-              return `<div style="padding:4px 0;"><b>${esc(inv.invoice_no)}</b> (${esc(inv.invoice_type)}) · USD ${esc(fmtUsd(inv.total_usd))} · Paid USD ${esc(fmtUsd(inv.paid_usd))} · <span class="pill">${esc(inv.status)}</span></div>`;
-            }).join("") || '<p style="color:var(--muted);">No invoices yet.</p>'}
-            ${payments.map(function (pm) {
-              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);"><b>${esc(pm.payment_ref)}</b> · USD ${esc(fmtUsd(pm.amount_usd))} · ${esc(fmtDate(pm.received_date, false))} · <span class="pill">${esc(pm.status)}</span></div>`;
-            }).join("")}
+          <div class="grid-2">
+            <div class="card">
+              <h3>Inquiries (${inquiries.length}) &amp; Tasks (${tasks.length})</h3>
+              ${inquiries.map(function (i) { return `<div style="padding:4px 0;"><b>${esc(i.ref_no)}</b> · ${esc(i.vehicle_label || "General")} · <span class="pill">${esc(i.status)}</span> <small style="color:var(--muted)">${esc(fmtDate(i.created_at, false))}</small></div>`; }).join("") || '<p style="color:var(--muted);">No inquiries linked.</p>'}
+              ${tasks.map(function (t) { return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">✅ <b>${esc(t.title)}</b> · Due ${esc(fmtDate(t.due_at, true))} <span class="pill">${esc(t.status)}</span></div>`; }).join("")}
+            </div>
+            <div class="card">
+              <h3>Quotations (${quotes.length}) &amp; Orders (${orders.length})</h3>
+              ${quotes.map(function (q) { return `<div style="padding:4px 0;"><b>${esc(q.quote_no)}</b> v${esc(q.version)} · ${esc(q.trade_terms)} · USD ${esc(fmtUsd(q.total_usd))} · <span class="pill">${esc(q.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No quotations yet.</p>'}
+              ${orders.map(function (o) { return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);"><b>${esc(o.order_no)}</b> · ${esc(o.trade_terms)} · USD ${esc(fmtUsd(o.total_usd))} · <span class="pill pill--gold">${esc(o.status)}</span></div>`; }).join("")}
+            </div>
           </div>
-          <div class="card">
-            <h3>Shipments (${shipments.length}) &amp; Documents (${documents.length})</h3>
-            ${shipments.map(function (s) {
-              return `<div style="padding:4px 0;">🚢 <b>${esc(s.shipment_ref)}</b> · ${esc(s.status)} · B/L: ${esc(s.bl_no || "—")} · DHL: ${esc(s.dhl_tracking || "—")}</div>`;
-            }).join("") || '<p style="color:var(--muted);">No shipments yet.</p>'}
-            ${documents.map(function (doc) {
-              return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">📄 <b>${esc(doc.title || doc.file_name)}</b> (${esc(doc.doc_type)}) · ${esc(fmtDate(doc.created_at, false))}</div>`;
-            }).join("")}
+          <div class="grid-2">
+            <div class="card">
+              <h3>Invoices (${invoices.length}) &amp; Payments (${payments.length})</h3>
+              ${invoices.map(function (inv) { return `<div style="padding:4px 0;"><b>${esc(inv.invoice_no)}</b> (${esc(inv.invoice_type)}) · USD ${esc(fmtUsd(inv.total_usd))} · Paid USD ${esc(fmtUsd(inv.paid_usd))} · <span class="pill">${esc(inv.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No invoices yet.</p>'}
+              ${payments.map(function (pm) { return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);"><b>${esc(pm.payment_ref)}</b> · USD ${esc(fmtUsd(pm.amount_usd))} · ${esc(fmtDate(pm.received_date, false))} · <span class="pill">${esc(pm.status)}</span></div>`; }).join("")}
+            </div>
+            <div class="card">
+              <h3>Shipments (${shipments.length}) &amp; Documents (${documents.length})</h3>
+              ${shipments.map(function (s) { return `<div style="padding:4px 0;">🚢 <b>${esc(s.shipment_ref)}</b> · ${esc(s.status)} · B/L: ${esc(s.bl_no || "—")} · DHL: ${esc(s.dhl_tracking || "—")}</div>`; }).join("") || '<p style="color:var(--muted);">No shipments yet.</p>'}
+              ${documents.map(function (doc) { return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);">📄 <b>${esc(doc.title || doc.file_name)}</b> (${esc(doc.doc_type)}) · ${esc(fmtDate(doc.created_at, false))}</div>`; }).join("")}
+            </div>
           </div>
-        </div>
+        ` : ""}
+        ${tab === "deals" ? `<div class="card"><h3>Deals (${deals.length})</h3>${deals.map(function (d) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(d.deal_no)}</b> · ${esc(d.title)} · USD ${esc(fmtUsd(d.expected_value_usd))} · <span class="pill pill--gold">${esc(d.stage)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No deals.</p>'}</div>` : ""}
+        ${tab === "quotes" ? `<div class="card"><h3>Quotations (${quotes.length})</h3>${quotes.map(function (q) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(q.quote_no)}</b> v${esc(q.version)} · ${esc(q.trade_terms)} · USD ${esc(fmtUsd(q.total_usd))} · <span class="pill">${esc(q.status)}</span> <a class="btn btn--sm" href="/crm/print/quote/${esc(q.id)}" target="_blank">Print</a></div>`; }).join("") || '<p style="color:var(--muted);">No quotations.</p>'}</div>` : ""}
+        ${tab === "orders" ? `<div class="card"><h3>Orders (${orders.length})</h3>${orders.map(function (o) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(o.order_no)}</b> · ${esc(o.trade_terms)} · USD ${esc(fmtUsd(o.total_usd))} · <span class="pill pill--gold">${esc(o.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No orders.</p>'}</div>` : ""}
+        ${tab === "invoices" ? `<div class="card"><h3>Invoices (${invoices.length})</h3>${invoices.map(function (inv) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(inv.invoice_no)}</b> (${esc(inv.invoice_type)}) · USD ${esc(fmtUsd(inv.total_usd))} · Paid USD ${esc(fmtUsd(inv.paid_usd))} · <span class="pill">${esc(inv.status)}</span> <a class="btn btn--sm" href="/crm/print/invoice/${esc(inv.id)}" target="_blank">Print</a></div>`; }).join("") || '<p style="color:var(--muted);">No invoices.</p>'}</div>` : ""}
+        ${tab === "payments" ? `<div class="card"><h3>Payments (${payments.length})</h3>${payments.map(function (pm) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><b>${esc(pm.payment_ref)}</b> · USD ${esc(fmtUsd(pm.amount_usd))} · ${esc(fmtDate(pm.received_date, false))} · <span class="pill">${esc(pm.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No payments.</p>'}</div>` : ""}
+        ${tab === "shipments" ? `<div class="card"><h3>Shipments (${shipments.length})</h3>${shipments.map(function (s) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);">🚢 <b>${esc(s.shipment_ref)}</b> · ${esc(s.loading_port)} → ${esc(s.destination_port)} · <span class="pill">${esc(s.status)}</span></div>`; }).join("") || '<p style="color:var(--muted);">No shipments.</p>'}</div>` : ""}
+        ${tab === "documents" ? `<div class="card"><h3>Documents (${documents.length})</h3>${documents.map(function (doc) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);">📄 <b>${esc(doc.title || doc.file_name)}</b> (${esc(doc.doc_type)}) · ${esc(fmtDate(doc.created_at, false))}</div>`; }).join("") || '<p style="color:var(--muted);">No documents.</p>'}</div>` : ""}
+        ${tab === "comms" ? `<div class="card"><h3>Communications (${communications.length})</h3>${communications.map(function (m) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);"><span class="pill">${esc(m.channel)}</span> <small style="color:var(--muted)">${esc(fmtDate(m.created_at, true))} by ${esc(m.staff_name || "Staff")}</small><div>${esc(m.body)}</div></div>`; }).join("") || '<p style="color:var(--muted);">No communications.</p>'}</div>` : ""}
+        ${tab === "timeline" ? `<div class="card"><h3>Chronological Activity History (${timeline.length})</h3>${timeline.map(function (ev) { return `<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;"><div><span class="pill pill--info">${esc(ev.kind)}</span> <b>${esc(ev.title)}</b></div><div style="text-align:right;"><span class="pill">${esc(ev.status)}</span><br><small style="color:var(--muted)">${esc(fmtDate(ev.at, true))}</small></div></div>`; }).join("") || '<p style="color:var(--muted);">No activity yet.</p>'}</div>` : ""}
       `;
     }
 
@@ -865,6 +1113,7 @@
       var pg = filterAndPaginate(res.items, df, ["deal_no", "title", "customer_name", "destination_port", "trade_terms"], function (d) {
         return !df.stage || d.stage === df.stage;
       });
+      var nowMs = Date.now();
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <h2>Deals Pipeline (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h2>
@@ -885,15 +1134,21 @@
           <div class="kanban">
             ${stages.map(function (st) {
               var cols = filteredAll.filter(function (d) { return d.stage === st; });
-              return `<div class="k-col">
-                <div class="k-col__hd"><span>${esc(st)}</span><span>${cols.length}</span></div>
+              var stageTotal = cols.reduce(function (acc, d) { return acc + Number(d.expected_value_usd || 0); }, 0);
+              return `<div class="k-col" data-stage="${esc(st)}">
+                <div class="k-col__hd"><span>${esc(st)} (${cols.length})</span><span>USD ${esc(fmtUsd(stageTotal))}</span></div>
                 ${cols.map(function (d) {
-                  return `<div class="k-card">
-                    <b>${esc(d.deal_no)}</b>
-                    <div style="font-size:13px;margin:2px 0;">${esc(d.title)}</div>
-                    <small style="color:var(--muted)">${esc(d.customer_name)} · USD ${esc(fmtUsd(d.expected_value_usd))}</small>
+                  var daysInStage = d.updated_at ? Math.max(0, Math.floor((nowMs - new Date(d.updated_at).getTime()) / 86400000)) : 0;
+                  var unitTxt = arr(d.units).map(function (u) { return u.stock_id + " " + u.make; }).join(", ");
+                  return `<div class="k-card" draggable="true" data-deal-id="${esc(d.id)}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;"><b>${esc(d.deal_no)}</b><small style="color:var(--muted)">${daysInStage}d</small></div>
+                    <div style="font-size:13px;font-weight:600;margin:2px 0;">${esc(d.title)}</div>
+                    <div style="font-size:12px;color:var(--muted);">${esc(d.customer_name)} · <b>USD ${esc(fmtUsd(d.expected_value_usd))}</b></div>
+                    ${unitTxt ? `<div style="font-size:11.5px;color:var(--info);margin-top:2px;">🚗 ${esc(unitTxt)}</div>` : ""}
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${esc(d.assigned_staff_name || "Unassigned")} · ${esc(d.destination_port || d.trade_terms)}</div>
+                    ${d.next_action ? `<div style="font-size:11.5px;color:var(--gold);margin-top:2px;">Next: ${esc(d.next_action)}</div>` : ""}
                     <div style="margin-top:8px;">
-                      <select class="inp deal-stage-sel" data-id="${esc(d.id)}" style="min-height:28px;font-size:12px;">
+                      <select class="inp deal-stage-sel" aria-label="Change stage for ${esc(d.deal_no)}" data-id="${esc(d.id)}" style="min-height:28px;font-size:12px;">
                         ${stages.map(function (s2) { return `<option ${d.stage === s2 ? "selected" : ""}>${esc(s2)}</option>`; }).join("")}
                       </select>
                     </div>
@@ -983,23 +1238,52 @@
             </select>
             <button class="btn mod-search" data-mod="inventory">Search</button>
             ${hasFilter ? `<button class="btn mod-clear" data-mod="inventory">Clear</button>` : ""}
+            <button class="btn ${S.invView === "list" ? "btn--gold" : ""}" id="btn-inv-list">List</button>
+            <button class="btn ${S.invView === "grid" ? "btn--gold" : ""}" id="btn-inv-grid">Grid</button>
             ${can("inventory.manage") ? `<button class="btn btn--gold" id="btn-new-inv">+ Add Vehicle</button>` : ""}
           </div>
         </div>
+        ${S.invView === "grid" ? `
+          <div class="inv-grid">
+            ${pg.items.length ? pg.items.map(function (i) {
+              var stClass = i.status === "Sold" ? "pill--err" : (i.status === "Reserved" || i.status === "On Hold" ? "pill--warn" : "pill--ok");
+              var hrsLeft = i.active_hold_expires_at ? Math.max(0, Math.round((new Date(i.active_hold_expires_at).getTime() - Date.now()) / 3600000)) : null;
+              return `<div class="inv-card">
+                <img class="inv-card__img" src="/${esc(i.image)}" onerror="this.src='/hero.jpg'" alt="${esc(i.stock_id)}" />
+                <div class="inv-card__body">
+                  <div style="display:flex;justify-content:space-between;align-items:center;"><b>${esc(i.stock_id)}</b><span class="pill ${stClass}">${esc(i.status)}</span></div>
+                  <div style="font-weight:700;font-size:14.5px;">${esc(i.year)} ${esc(i.make)} ${esc(i.model)}</div>
+                  <div style="font-size:12px;color:var(--muted);">${esc(i.mileage || "—")} · ${esc(i.engine || "—")} · ${esc(i.yard_location)}</div>
+                  ${hrsLeft !== null ? `<div style="font-size:11.5px;color:var(--warn);">⏳ Hold expires in ~${hrsLeft}h</div>` : ""}
+                  <div style="font-weight:700;color:var(--gold);margin-top:auto;">USD ${esc(fmtUsd(i.sale_price_usd))}</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                    <button class="btn btn--sm inv-preview" data-id="${esc(i.id)}">Preview</button>
+                    ${can("quotes.manage") ? `<button class="btn btn--sm" data-nav="/crm/quotes">Quote</button>` : ""}
+                    ${can("inventory.hold") && (i.status === "Available" || i.status === "New Arrival") ? `<button class="btn btn--sm inv-hold" data-id="${esc(i.id)}">Hold</button>` : ""}
+                    ${can("inventory.hold") && i.active_hold_id ? `<button class="btn btn--warn btn--sm inv-release" data-hid="${esc(i.active_hold_id)}">Release</button>` : ""}
+                  </div>
+                </div>
+              </div>`;
+            }).join("") : `<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted);">No inventory units match your search.</div>`}
+          </div>
+          ${renderPager("inventory", pg.page, pg.pages, pg.total)}
+        ` : `
         <div class="card tbl-wrap">
           <table>
             <thead><tr><th>Photo</th><th>Stock ID</th><th>Vehicle</th><th>Yard / Origin</th><th>Status / Hold</th><th>Pricing</th><th>Actions</th></tr></thead>
             <tbody>
               ${pg.items.length ? pg.items.map(function (i) {
                 var stClass = i.status === "Sold" ? "pill--err" : (i.status === "Reserved" || i.status === "On Hold" ? "pill--warn" : "pill--ok");
+                var hrsLeft = i.active_hold_expires_at ? Math.max(0, Math.round((new Date(i.active_hold_expires_at).getTime() - Date.now()) / 3600000)) : null;
                 return `<tr>
-                  <td><img src="/${esc(i.image)}" style="width:68px;height:48px;object-fit:cover;border-radius:6px;" onerror="this.src='/hero.jpg'" /></td>
+                  <td><img src="/${esc(i.image)}" style="width:84px;height:56px;object-fit:cover;border-radius:8px;cursor:pointer;" class="inv-preview" data-id="${esc(i.id)}" onerror="this.src='/hero.jpg'" /></td>
                   <td><b>${esc(i.stock_id)}</b><br><small style="color:var(--muted)">${esc(i.chassis_no)}</small></td>
                   <td><b>${esc(i.year)} ${esc(i.make)} ${esc(i.model)}</b><br><small style="color:var(--muted)">${esc(i.mileage)} · ${esc(i.engine)} · ${esc(i.steering)}</small></td>
                   <td>${esc(i.yard_location)}<br><small>${esc(i.origin)}</small></td>
-                  <td><span class="pill ${stClass}">${esc(i.status)}</span>${i.active_hold_id ? `<br><small style="color:var(--warn)">Hold: ${esc(i.active_hold_customer_name || i.active_hold_staff_name)} until ${esc(fmtDate(i.active_hold_expires_at, true))}</small>` : ""}</td>
+                  <td><span class="pill ${stClass}">${esc(i.status)}</span>${i.active_hold_id ? `<br><small style="color:var(--warn)">Hold: ${esc(i.active_hold_customer_name || i.active_hold_staff_name)} (${hrsLeft}h left)</small>` : ""}</td>
                   <td>USD ${esc(fmtUsd(i.sale_price_usd))}${i.purchase_cost_jpy !== undefined ? `<br><small style="color:var(--muted)">Cost: JPY ${esc(i.purchase_cost_jpy)}</small>` : ""}</td>
                   <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button class="btn btn--sm inv-preview" data-id="${esc(i.id)}">Preview</button>
                     ${can("inventory.hold") && (i.status === "Available" || i.status === "New Arrival") ? `<button class="btn btn--sm inv-hold" data-id="${esc(i.id)}">Hold / Reserve</button>` : ""}
                     ${can("inventory.hold") && i.active_hold_id ? `<button class="btn btn--warn btn--sm inv-release" data-hid="${esc(i.active_hold_id)}">Release</button>` : ""}
                     ${can("inventory.manage") ? `<button class="btn btn--sm inv-edit" data-id="${esc(i.id)}">Edit</button>` : ""}
@@ -1010,6 +1294,7 @@
           </table>
           ${renderPager("inventory", pg.page, pg.pages, pg.total)}
         </div>
+        `}
       `;
     }
 
@@ -1189,14 +1474,43 @@
           </div>
         </div>
         ${fin ? `
-          <div class="card grid-4">
-            <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val">USD ${esc(fmtUsd(fin.invoiced_sales_usd))}</div></div>
-            <div><div class="kpi__lbl">Verified Cash Received</div><div class="kpi__val" style="color:var(--ok)">USD ${esc(fmtUsd(fin.cash_received_usd))}</div></div>
-            <div><div class="kpi__lbl">Total Expenses</div><div class="kpi__val">USD ${esc(fmtUsd(fin.total_expenses_usd))}</div></div>
-            <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div></div>
+          ${fin.has_incomplete_costs ? `<div class="alert alert--warn" data-test="incomplete-cost-warning"><b>Incomplete Cost Data (${esc(fin.incomplete_cost_count)}):</b> ${arr(fin.incomplete_cost_deals).map(function (d) { return esc(d.order_no) + " (" + esc(d.reason) + ")"; }).join(" · ")}</div>` : ""}
+          <div class="card grid-5">
+            <div><div class="kpi__lbl">Quoted Revenue</div><div class="kpi__val" data-test="fin-quoted-revenue">USD ${esc(fmtUsd(fin.quoted_revenue_usd))}</div></div>
+            <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val" data-test="fin-invoiced-sales">USD ${esc(fmtUsd(fin.invoiced_sales_usd))}</div></div>
+            <div><div class="kpi__lbl">Verified Cash Received</div><div class="kpi__val" style="color:var(--ok)" data-test="fin-verified-cash">USD ${esc(fmtUsd(fin.cash_received_usd))}</div></div>
+            <div><div class="kpi__lbl">Outstanding Balance</div><div class="kpi__val" style="color:var(--warn)" data-test="fin-outstanding">USD ${esc(fmtUsd(fin.outstanding_usd))}</div></div>
+            <div><div class="kpi__lbl">Cost of Goods Sold</div><div class="kpi__val" data-test="fin-cogs">USD ${esc(fmtUsd(fin.cogs_usd))}</div></div>
+            <div><div class="kpi__lbl">Direct Expenses</div><div class="kpi__val" data-test="fin-direct-expenses">USD ${esc(fmtUsd(fin.direct_expenses_usd))}</div></div>
+            <div><div class="kpi__lbl">Expected Profit</div><div class="kpi__val" data-test="fin-expected-profit">USD ${esc(fmtUsd(fin.expected_profit_usd))}</div></div>
+            <div><div class="kpi__lbl">Realized Deal Profit</div><div class="kpi__val kpi__val--gold" data-test="fin-realized-profit">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div></div>
+            <div><div class="kpi__lbl">Profit Margin %</div><div class="kpi__val kpi__val--gold" data-test="fin-profit-margin">${esc(fin.profit_margin_pct || "0.00")}%</div></div>
           </div>
+          ${arr(fin.deal_breakdown).length ? `
+            <div class="card tbl-wrap" data-test="tbl-deal-profit">
+              <h3>Deal-Level Profitability Breakdown (${fin.deal_breakdown.length})</h3>
+              <table>
+                <thead><tr><th>Order / Deal</th><th>Customer</th><th>Invoiced</th><th>Paid</th><th>COGS</th><th>Direct Exp</th><th>Realized Profit</th><th>Margin %</th><th>Cost Status</th></tr></thead>
+                <tbody>
+                  ${fin.deal_breakdown.map(function (b) {
+                    return `<tr>
+                      <td><b>${esc(b.order_no)}</b>${b.deal_no ? "<br><small>" + esc(b.deal_no) + "</small>" : ""}</td>
+                      <td>${esc(b.customer_name)}</td>
+                      <td>USD ${esc(fmtUsd(b.invoiced_usd))}</td>
+                      <td style="color:var(--ok)">USD ${esc(fmtUsd(b.verified_paid_usd))}</td>
+                      <td>USD ${esc(fmtUsd(b.cogs_usd))}</td>
+                      <td>USD ${esc(fmtUsd(b.direct_expenses_usd))}</td>
+                      <td><b style="color:var(--gold)">USD ${esc(fmtUsd(b.realized_profit_usd))}</b><br><small style="color:var(--muted)">Exp: USD ${esc(fmtUsd(b.expected_profit_usd))}</small></td>
+                      <td><b>${esc(b.margin_pct)}%</b></td>
+                      <td>${b.cost_complete ? '<span class="pill pill--ok">Complete</span>' : `<span class="pill pill--warn">Incomplete</span><br><small style="color:var(--warn)">${esc(b.warning)}</small>`}</td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : ""}
         ` : ""}
-        <div class="card tbl-wrap">
+        <div class="card tbl-wrap" data-test="tbl-payments">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
             <h3 style="margin:0;">Payments (${pg.total}${hasFilter ? " of " + pg.allTotal : ""})</h3>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -1316,15 +1630,51 @@
     }
 
     function viewReports() {
+      var rep = S.data.reports || {};
+      var rf = S.reportFilters;
+      var staff = (S.data.staff && S.data.staff.items) || [];
+      var fin = rep.financials;
       return `
-        <h2>Reports &amp; Formula-Safe CSV Exports</h2>
-        <div class="card" style="display:flex;gap:12px;flex-wrap:wrap;">
-          ${can("reports.export") ? `
-            <a class="btn btn--gold" href="/api/crm/export/leads">Export Leads CSV</a>
-            <a class="btn btn--gold" href="/api/crm/export/orders">Export Orders CSV</a>
-            ${can("audit.view") ? `<a class="btn" href="/api/crm/export/audit">Export Audit Trail CSV</a>` : ""}
-          ` : `<p style="color:var(--muted);">CSV export requires manager, finance, or owner permissions.</p>`}
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>Reports &amp; Management Analytics</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn--sm" id="btn-rep-print">Print / Save PDF</button>
+            ${can("reports.export") ? `
+              <a class="btn btn--gold btn--sm" href="/api/crm/export/leads">Export Leads CSV</a>
+              <a class="btn btn--gold btn--sm" href="/api/crm/export/orders">Export Orders CSV</a>
+              ${can("audit.view") ? `<a class="btn btn--sm" href="/api/crm/export/audit">Export Audit CSV</a>` : ""}
+            ` : ""}
+          </div>
         </div>
+        <div class="card" style="margin-bottom:14px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+            <div><label class="lbl">From</label><input class="inp" id="rep-from" type="date" value="${esc(rf.date_from)}" style="width:140px;" /></div>
+            <div><label class="lbl">To</label><input class="inp" id="rep-to" type="date" value="${esc(rf.date_to)}" style="width:140px;" /></div>
+            <div><label class="lbl">Grouping</label><select class="inp" id="rep-group" style="width:120px;">${["daily","weekly","monthly","yearly"].map(function (g) { return `<option value="${g}" ${rf.group_by === g ? "selected" : ""}>${g}</option>`; }).join("")}</select></div>
+            <div><label class="lbl">Employee</label><select class="inp" id="rep-staff" style="width:155px;"><option value="">All Staff</option>${staff.map(function (s) { return `<option value="${esc(s.id)}" ${rf.staff_id === s.id ? "selected" : ""}>${esc(s.name)}</option>`; }).join("")}</select></div>
+            <div><label class="lbl">Country</label><input class="inp" id="rep-country" value="${esc(rf.country)}" placeholder="e.g. Kenya" style="width:130px;" /></div>
+            <div><label class="lbl">Category</label><select class="inp" id="rep-cat" style="width:125px;"><option value="">All</option><option value="cars" ${rf.category === "cars" ? "selected" : ""}>Cars</option><option value="trucks" ${rf.category === "trucks" ? "selected" : ""}>Trucks</option><option value="machinery" ${rf.category === "machinery" ? "selected" : ""}>Machinery</option></select></div>
+            <button class="btn btn--gold" id="btn-rep-apply">Apply Filters</button>
+          </div>
+        </div>
+        ${fin ? `
+          <div class="card grid-5">
+            <div><div class="kpi__lbl">Invoiced Sales</div><div class="kpi__val">USD ${esc(fmtUsd(fin.invoiced_sales_usd))}</div></div>
+            <div><div class="kpi__lbl">Verified Cash</div><div class="kpi__val" style="color:var(--ok)">USD ${esc(fmtUsd(fin.cash_received_usd))}</div></div>
+            <div><div class="kpi__lbl">COGS</div><div class="kpi__val">USD ${esc(fmtUsd(fin.cogs_usd))}</div></div>
+            <div><div class="kpi__lbl">Realized Profit</div><div class="kpi__val kpi__val--gold">USD ${esc(fmtUsd(fin.realized_deal_profit_usd))}</div></div>
+            <div><div class="kpi__lbl">Margin %</div><div class="kpi__val kpi__val--gold">${esc(fin.profit_margin_pct)}%</div></div>
+          </div>
+        ` : ""}
+        <div class="grid-2">
+          ${fin ? `<div class="card tbl-wrap"><h3>Sales &amp; Profitability (${esc(rf.group_by)})</h3><table><thead><tr><th>Period</th><th>Orders</th><th>Sales</th><th>COGS</th><th>Profit</th></tr></thead><tbody>${arr(rep.sales_series).map(function (s) { return `<tr><td><b>${esc(s.period)}</b></td><td>${esc(s.orders)}</td><td>USD ${esc(fmtUsd(s.sales_usd))}</td><td>USD ${esc(fmtUsd(s.cogs_usd))}</td><td style="color:var(--gold)">USD ${esc(fmtUsd(s.profit_usd))}</td></tr>`; }).join("") || '<tr><td colspan="5" style="color:var(--muted);">No sales in range.</td></tr>'}</tbody></table></div>` : ""}
+          <div class="card tbl-wrap"><h3>Country-Wise Export Performance</h3><table><thead><tr><th>Country</th><th>Orders</th>${fin ? "<th>Sales USD</th>" : ""}</tr></thead><tbody>${arr(rep.country_performance).map(function (c) { return `<tr><td><b>${esc(c.country)}</b></td><td>${esc(c.orders_count)}</td>${fin ? `<td>USD ${esc(fmtUsd(c.sales_usd))}</td>` : ""}</tr>`; }).join("") || '<tr><td colspan="3" style="color:var(--muted);">No orders yet.</td></tr>'}</tbody></table></div>
+          <div class="card tbl-wrap"><h3>Employee Performance</h3><table><thead><tr><th>Employee</th><th>Role</th><th>Leads</th><th>Deals</th><th>Won</th></tr></thead><tbody>${arr(rep.employee_performance).map(function (e) { return `<tr><td><b>${esc(e.name)}</b></td><td><span class="pill">${esc(e.role)}</span></td><td>${esc(e.leads)}</td><td>${esc(e.deals)}</td><td style="color:var(--ok)">${esc(e.won_deals)}</td></tr>`; }).join("")}</tbody></table></div>
+          <div class="card tbl-wrap"><h3>Lead Source Performance</h3><table><thead><tr><th>Source</th><th>Total Leads</th><th>Converted</th></tr></thead><tbody>${arr(rep.lead_sources).map(function (l) { return `<tr><td><b>${esc(l.source)}</b></td><td>${esc(l.total)}</td><td>${esc(l.converted)}</td></tr>`; }).join("") || '<tr><td colspan="3" style="color:var(--muted);">No leads.</td></tr>'}</tbody></table></div>
+          <div class="card tbl-wrap"><h3>Inventory Aging (Top 50)</h3><table><thead><tr><th>Stock ID</th><th>Vehicle</th><th>Status</th><th>Age (Days)</th></tr></thead><tbody>${arr(rep.inventory_aging).slice(0, 12).map(function (i) { return `<tr><td><b>${esc(i.stock_id)}</b></td><td>${esc(i.year)} ${esc(i.make)} ${esc(i.model)}</td><td><span class="pill">${esc(i.status)}</span></td><td>${esc(i.age_days)}d</td></tr>`; }).join("")}</tbody></table></div>
+          <div class="card tbl-wrap"><h3>Repeat Customers &amp; Shipments</h3><table><thead><tr><th>Customer / Code</th><th>Country</th><th>Orders</th></tr></thead><tbody>${arr(rep.repeat_customers).map(function (rc) { return `<tr><td><b>${esc(rc.name)}</b> (${esc(rc.customer_code)})</td><td>${esc(rc.country)}</td><td>${esc(rc.order_count)}</td></tr>`; }).join("") || '<tr><td colspan="3" style="color:var(--muted);">No repeat orders yet.</td></tr>'}</tbody></table></div>
+        </div>
+        ${fin && arr(rep.outstanding_orders).length ? `<div class="card tbl-wrap"><h3>Outstanding Payments (${rep.outstanding_orders.length})</h3><table><thead><tr><th>Order No</th><th>Customer</th><th>Invoiced</th><th>Verified Paid</th><th>Balance Due</th><th>Status</th></tr></thead><tbody>${rep.outstanding_orders.map(function (o) { return `<tr><td><b>${esc(o.order_no)}</b></td><td>${esc(o.customer_name)}</td><td>USD ${esc(fmtUsd(o.invoiced_usd))}</td><td>USD ${esc(fmtUsd(o.verified_paid_usd))}</td><td style="color:var(--warn)"><b>USD ${esc(fmtUsd(o.balance_usd))}</b></td><td><span class="pill">${esc(o.status)}</span></td></tr>`; }).join("")}</tbody></table></div>` : ""}
       `;
     }
 
@@ -1519,8 +1869,113 @@
 
     function bindAppHandlers() {
       document.querySelectorAll("[data-nav]").forEach(function (el) {
-        el.onclick = function (e) { e.preventDefault(); navigate(el.getAttribute("data-nav")); };
+        el.onclick = function (e) { e.preventDefault(); S.custTab = "overview"; navigate(el.getAttribute("data-nav")); };
       });
+      document.querySelectorAll(".nav-grp__hd").forEach(function (hd) {
+        hd.onclick = function () {
+          var gid = hd.getAttribute("data-grp");
+          S.collapsedGroups[gid] = !S.collapsedGroups[gid];
+          render();
+        };
+      });
+      var gSearch = document.getElementById("global-search");
+      if (gSearch) gSearch.onkeydown = function (e) {
+        if (e.key === "Enter" && gSearch.value.trim()) {
+          e.preventDefault();
+          S.filters.leads.q = gSearch.value.trim();
+          S.filters.leads.page = 1;
+          navigate("/crm/leads");
+        }
+      };
+      var qCreate = document.getElementById("btn-quick-create");
+      if (qCreate) qCreate.onclick = function () {
+        openModalHtml(`
+          <h3>Quick Create</h3>
+          <div class="grid-2" style="margin-top:10px;">
+            ${can("leads.manage") ? `<button class="btn btn--gold" data-nav="/crm/leads">+ New Lead</button>` : ""}
+            ${can("customers.manage") ? `<button class="btn" data-nav="/crm/customers">+ New Customer</button>` : ""}
+            ${can("deals.manage") ? `<button class="btn" data-nav="/crm/deals">+ New Deal</button>` : ""}
+            ${can("quotes.manage") ? `<button class="btn" data-nav="/crm/quotes">+ New Quote</button>` : ""}
+            ${can("tasks.manage") ? `<button class="btn" data-nav="/crm/tasks">+ New Task</button>` : ""}
+            ${can("inventory.manage") ? `<button class="btn" data-nav="/crm/inventory">+ Add Vehicle</button>` : ""}
+          </div>
+          <div style="margin-top:14px;text-align:right;"><button class="btn" id="m-close">Close</button></div>
+        `);
+        document.getElementById("m-close").onclick = closeModal;
+        document.querySelectorAll("#modal-bg [data-nav]").forEach(function (b) {
+          b.onclick = function () { closeModal(); navigate(b.getAttribute("data-nav")); };
+        });
+      };
+      var bDashApply = document.getElementById("btn-dash-apply");
+      if (bDashApply) bDashApply.onclick = function () {
+        S.dashFilters.date_from = (document.getElementById("dash-from") && document.getElementById("dash-from").value) || "";
+        S.dashFilters.date_to = (document.getElementById("dash-to") && document.getElementById("dash-to").value) || "";
+        loadRouteData();
+      };
+      document.querySelectorAll("[data-ctab]").forEach(function (tb) {
+        tb.onclick = function () { S.custTab = tb.getAttribute("data-ctab"); render(); };
+      });
+      var bInvList = document.getElementById("btn-inv-list");
+      if (bInvList) bInvList.onclick = function () { S.invView = "list"; render(); };
+      var bInvGrid = document.getElementById("btn-inv-grid");
+      if (bInvGrid) bInvGrid.onclick = function () { S.invView = "grid"; render(); };
+      document.querySelectorAll(".inv-preview").forEach(function (el) {
+        el.onclick = function () {
+          var invId = el.getAttribute("data-id");
+          var item = ((S.data.inventory && S.data.inventory.items) || []).find(function (x) { return x.id === invId; });
+          if (!item) return;
+          var imgs = Array.isArray(item.images) && item.images.length ? item.images : [item.image || "hero.jpg"];
+          openModalHtml(`
+            <h3>${esc(item.year)} ${esc(item.make)} ${esc(item.model)} <span class="pill pill--gold">${esc(item.stock_id)}</span></h3>
+            <div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0;">
+              ${imgs.map(function (im) { return `<img src="/${esc(im)}" style="height:170px;border-radius:8px;object-fit:cover;" onerror="this.src='/hero.jpg'" />`; }).join("")}
+            </div>
+            <div class="grid-3" style="font-size:13px;margin-bottom:12px;">
+              <div><span style="color:var(--muted)">Chassis:</span><br><b>${esc(item.chassis_no || "—")}</b></div>
+              <div><span style="color:var(--muted)">Mileage / Engine:</span><br><b>${esc(item.mileage || "—")} · ${esc(item.engine || "—")}</b></div>
+              <div><span style="color:var(--muted)">Sale Price:</span><br><b style="color:var(--gold)">USD ${esc(fmtUsd(item.sale_price_usd))}</b></div>
+            </div>
+            <p style="font-size:13px;color:var(--muted);">${esc(item.description || "No description.")}</p>
+            <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px;">
+              ${can("quotes.manage") ? `<button class="btn btn--gold" data-nav="/crm/quotes" id="m-prev-quote">Create Quote</button>` : ""}
+              <button class="btn" id="m-close">Close</button>
+            </div>
+          `);
+          document.getElementById("m-close").onclick = closeModal;
+          var pqb = document.getElementById("m-prev-quote");
+          if (pqb) pqb.onclick = function () { closeModal(); navigate("/crm/quotes"); };
+        };
+      });
+      // Kanban drag-and-drop
+      document.querySelectorAll(".k-card[draggable='true']").forEach(function (card) {
+        card.ondragstart = function (e) { e.dataTransfer.setData("text/plain", card.getAttribute("data-deal-id")); };
+      });
+      document.querySelectorAll(".k-col[data-stage]").forEach(function (col) {
+        col.ondragover = function (e) { e.preventDefault(); col.classList.add("is-over"); };
+        col.ondragleave = function () { col.classList.remove("is-over"); };
+        col.ondrop = async function (e) {
+          e.preventDefault(); col.classList.remove("is-over");
+          var did = e.dataTransfer.getData("text/plain");
+          var st = col.getAttribute("data-stage");
+          if (!did || !st) return;
+          var body = { stage: st };
+          if (st === "Lost") { body.loss_reason = prompt("Enter reason for Lost deal:") || ""; if (!body.loss_reason) return; }
+          try { await api("/api/crm/deals/" + did + "/stage", { method: "POST", body: JSON.stringify(body) }); toast("Moved to " + st); loadRouteData(); } catch (err) { alert(err.message); }
+        };
+      });
+      // Reports filters & print
+      var bRepApply = document.getElementById("btn-rep-apply");
+      if (bRepApply) bRepApply.onclick = function () {
+        S.reportFilters.date_from = (document.getElementById("rep-from") && document.getElementById("rep-from").value) || "";
+        S.reportFilters.date_to = (document.getElementById("rep-to") && document.getElementById("rep-to").value) || "";
+        S.reportFilters.group_by = (document.getElementById("rep-group") && document.getElementById("rep-group").value) || "monthly";
+        S.reportFilters.staff_id = (document.getElementById("rep-staff") && document.getElementById("rep-staff").value) || "";
+        S.reportFilters.country = (document.getElementById("rep-country") && document.getElementById("rep-country").value) || "";
+        S.reportFilters.category = (document.getElementById("rep-cat") && document.getElementById("rep-cat").value) || "";
+        loadRouteData();
+      };
+      var bRepPrint = document.getElementById("btn-rep-print");
+      if (bRepPrint) bRepPrint.onclick = function () { window.print(); };
       var mobBtn = document.getElementById("btn-mob-nav");
       if (mobBtn) mobBtn.onclick = function () { S.mobileNavOpen = !S.mobileNavOpen; render(); };
       var retryBtn = document.getElementById("btn-retry");
@@ -2239,11 +2694,13 @@
       });
       var bNewExp = document.getElementById("btn-new-exp");
       if (bNewExp) bNewExp.onclick = function () {
+        var ords = (S.data.orders && S.data.orders.items) || [];
         openModalHtml(`
           <h3>Record Deal / Unit Expense</h3>
           <form id="m-exp-form">
             <div class="grid-2">
               <div><label class="lbl">Category</label><select class="inp" name="category"><option>Purchase</option><option>Inland Transport</option><option>Inspection</option><option>Freight</option><option>Insurance</option><option>Export Docs</option><option>Other</option></select></div>
+              <div><label class="lbl">Linked Order (optional)</label><select class="inp" name="order_id"><option value="">— General / Unlinked —</option>${ords.map(function (o) { return `<option value="${esc(o.id)}">${esc(o.order_no)} (${esc(o.customer_name)})</option>`; }).join("")}</select></div>
               <div><label class="lbl">Description *</label><input class="inp" name="description" required /></div>
               <div><label class="lbl">Amount *</label><input class="inp" name="amount_original" type="number" step="0.01" required /></div>
               <div><label class="lbl">Currency</label><select class="inp" name="currency_original"><option>JPY</option><option>USD</option></select></div>

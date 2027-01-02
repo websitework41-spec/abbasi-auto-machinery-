@@ -112,19 +112,22 @@ def test_16_staff_roles_and_permissions(page, base_url):
 @pytest.mark.e2e
 @pytest.mark.quick
 def test_19_mobile_responsiveness_and_drawer(page, base_url):
-    """Area 19: Mobile 375x812 viewport has zero horizontal overflow and working nav drawer."""
+    """Area 19 (Phase 8): Mobile & Tablet/Desktop viewports (375, 390, 430, 768, 1024, 1440, 1920) have zero horizontal overflow."""
     ensure_owner_and_login(page, base_url, OWNER_EMAIL, OWNER_PASS)
+
+    for w, h in ((375, 812), (390, 844), (430, 932), (768, 1024), (1024, 768), (1440, 900), (1920, 1080)):
+        page.set_viewport_size({"width": w, "height": h})
+        for route in ("/crm/", "/crm/leads", "/crm/audit"):
+            page.goto(f"{base_url}{route}", wait_until="networkidle")
+            scroll_w = page.evaluate("document.documentElement.scrollWidth")
+            client_w = page.evaluate("document.documentElement.clientWidth")
+            assert scroll_w <= client_w + 1, f"Horizontal overflow at {w}x{h} on {route}: scrollWidth={scroll_w} > clientWidth={client_w}"
+            sec_box = page.locator("#btn-security").bounding_box()
+            assert sec_box is not None and sec_box["x"] + sec_box["width"] <= w, f"Security button clipped at {w} on {route}: {sec_box}"
+
+    # Drawer open & navigate on mobile 375x812
     page.set_viewport_size({"width": 375, "height": 812})
-
-    for route in ("/crm/", "/crm/leads", "/crm/audit"):
-        page.goto(f"{base_url}{route}", wait_until="networkidle")
-        scroll_w = page.evaluate("document.documentElement.scrollWidth")
-        client_w = page.evaluate("document.documentElement.clientWidth")
-        assert scroll_w <= client_w + 1, f"Horizontal overflow on {route}: scrollWidth={scroll_w} > clientWidth={client_w}"
-        sec_box = page.locator("#btn-security").bounding_box()
-        assert sec_box is not None and sec_box["x"] + sec_box["width"] <= 375, f"Security button clipped on {route}: {sec_box}"
-
-    # Drawer open & navigate
+    page.goto(f"{base_url}/crm/", wait_until="networkidle")
     page.click("#btn-mob-nav")
     expect(page.locator("aside.side.is-open")).to_be_visible()
     page.click('button.nav-btn[data-nav="/crm/customers"]')
