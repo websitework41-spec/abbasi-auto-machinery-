@@ -49,6 +49,7 @@ class ClientSession:
 class AbbasiCRMTestSuite(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        os.environ["AAM_DISABLE_INDEX_SYNC"] = "1"
         cls.tmpdir = tempfile.mkdtemp(prefix="aam_crm_test_")
         cls.db_path = os.path.join(cls.tmpdir, "test_crm.db")
         cls.server = create_server(port=0, db_path=cls.db_path)

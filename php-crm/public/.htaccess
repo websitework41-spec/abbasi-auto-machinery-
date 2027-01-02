@@ -1,0 +1,41 @@
+# Abbasi Auto Machinery - Hostinger Business Web Hosting Rewrite & Security Rules
+Options -Indexes
+RewriteEngine On
+
+# Force HTTPS on production Hostinger domain
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+# Block direct access to sensitive files and directories
+RewriteRule ^(app|cron|database|storage|backups|private_files|vendor)(/|$) - [F,L,NC]
+RewriteRule (^|/)\.(git|env|htaccess|htpasswd) - [F,L,NC]
+RewriteRule \.(sql|sqlite|db|log|bak|ini|sh|py)$ - [F,L,NC]
+
+# Route all /api/* requests to PHP front controller
+RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
+
+# Route /crm and /crm/* SPA deep links to crm/app.html
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^crm(/.*)?$ crm/app.html [L]
+
+# Prevent caching of HTML & API responses while allowing static asset caching
+<FilesMatch "\.(html|php)$">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+    </IfModule>
+</FilesMatch>
+<FilesMatch "\.(css|js|png|jpg|jpeg|webp|svg|ico|woff2?)$">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "public, max-age=604800"
+    </IfModule>
+</FilesMatch>

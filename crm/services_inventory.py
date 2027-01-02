@@ -17,10 +17,13 @@ INDEX_PATH = os.path.join(BASE_DIR, "index.html")
 
 def sync_public_index_from_db(conn):
     """Sync published inventory and company profile from authoritative DB into index.html."""
-    if not os.path.exists(INDEX_PATH):
+    if os.environ.get("AAM_DISABLE_INDEX_SYNC") == "1":
+        return
+    target_path = os.environ.get("AAM_INDEX_PATH") or INDEX_PATH
+    if not os.path.exists(target_path):
         return
     try:
-        with open(INDEX_PATH, "r", encoding="utf-8") as f:
+        with open(target_path, "r", encoding="utf-8") as f:
             html = f.read()
 
         items = rows_to_dicts(
@@ -89,7 +92,7 @@ def sync_public_index_from_db(conn):
                 count=1,
             )
 
-        with open(INDEX_PATH, "w", encoding="utf-8") as f:
+        with open(target_path, "w", encoding="utf-8") as f:
             f.write(html)
     except Exception as e:
         print(f"[Sync] Warning: failed syncing index.html: {e}")

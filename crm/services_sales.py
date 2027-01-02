@@ -165,7 +165,13 @@ def create_or_revise_quote(payload: dict, actor: dict, db_path: str = None) -> d
     now = utc_now_iso()
     qid = f"QTE-{uuid.uuid4().hex[:10].upper()}"
     parent_id = payload.get("parent_quote_id") or None
-    fx_rate = to_decimal(payload.get("fx_rate_jpy_per_usd") or "150.00")
+    raw_fx = str(payload.get("fx_rate_jpy_per_usd") if payload.get("fx_rate_jpy_per_usd") is not None else "").strip()
+    if raw_fx:
+        fx_rate = to_decimal(raw_fx)
+        if fx_rate <= 0:
+            raise ValueError("Quotation exchange rate must be positive.")
+    else:
+        fx_rate = Decimal("0")
     fx_date = (payload.get("fx_date") or now[:10]).strip()
     fx_source = (payload.get("fx_source") or "Manual").strip()
     valid_until = (payload.get("valid_until") or (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d")).strip()

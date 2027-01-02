@@ -328,7 +328,13 @@ def record_expense(payload: dict, actor: dict, db_path: str = None) -> dict:
         raise ValueError("Expense description is required.")
     orig_amt = to_decimal(payload.get("amount_original") or "0")
     curr = (payload.get("currency_original") or "JPY").upper()
-    fx = to_decimal(payload.get("fx_rate") or "150.00")
+    raw_fx = str(payload.get("fx_rate") if payload.get("fx_rate") is not None else "").strip()
+    if curr == "USD":
+        fx = to_decimal(raw_fx) if raw_fx else Decimal("1.00")
+    else:
+        if not raw_fx or to_decimal(raw_fx) <= 0:
+            raise ValueError(f"Explicit positive exchange rate is required for {curr} expenses (no silent default allowed).")
+        fx = to_decimal(raw_fx)
     if orig_amt <= 0:
         raise ValueError("Expense amount must be positive.")
     amt_usd = round_usd(orig_amt if curr == "USD" else (orig_amt / fx))

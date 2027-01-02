@@ -100,6 +100,11 @@ def test_08_inventory_crud_multi_image_holds_and_public_sync(page, base_url):
     page.wait_for_load_state("networkidle")
     expect(page.locator("tr", has_text="PW-TEST-901")).to_contain_text("Available")
 
-    # Verify public site sync
-    page.goto(f"{base_url}/", wait_until="networkidle")
-    expect(page.locator("body")).to_contain_text("PW-TEST-901")
+    # Verify public inventory API sync (tests isolate index.html via AAM_DISABLE_INDEX_SYNC=1)
+    resp = page.request.get(f"{base_url}/api/public/inventory")
+    assert resp.ok
+    raw = resp.json()
+    pub_items = raw.get("items", []) if isinstance(raw, dict) else raw
+    assert any(it.get("stock_id") == "PW-TEST-901" and it.get("status") == "Available" for it in pub_items), (
+        f"Expected PW-TEST-901 Available in /api/public/inventory, got {pub_items}"
+    )

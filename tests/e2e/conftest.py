@@ -65,8 +65,9 @@ def base_url():
         with open(index_path, "r", encoding="utf-8") as f:
             orig_index = f.read()
 
-    # Point server/db modules at isolated temporary DB
+    # Point server/db modules at isolated temporary DB and disable public index.html rewriting
     os.environ["AAM_DB_PATH"] = db_path
+    os.environ["AAM_DISABLE_INDEX_SYNC"] = "1"
     import crm.db as crm_db
     crm_db.DB_PATH = db_path
     from server import create_server
