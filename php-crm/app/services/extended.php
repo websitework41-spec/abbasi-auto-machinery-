@@ -76,36 +76,172 @@ function aam_save_company_settings(PDO $pdo, array $p, array $actor): array
     return $cur;
 }
 
-function aam_dashboard_summary(PDO $pdo, array $actor): array
+function aam_dashboard_summary(PDO $pdo, array $actor, array $filters = []): array
 {
-    $canProfit = aam_has_perm($actor, 'reports.profit');
-    $today = gmdate('Y-m-d');
-    $counts = [
-        'total_customers' => (int)$pdo->query('SELECT COUNT(*) FROM customers WHERE is_archived = 0')->fetchColumn(),
-        'total_leads' => (int)$pdo->query('SELECT COUNT(*) FROM inquiries')->fetchColumn(),
-        'new_leads' => (int)$pdo->query("SELECT COUNT(*) FROM inquiries WHERE status = 'New'")->fetchColumn(),
-        'unassigned_leads' => (int)$pdo->query("SELECT COUNT(*) FROM inquiries WHERE assigned_staff_id IS NULL AND status NOT IN ('Converted','Closed')")->fetchColumn(),
-        'active_deals' => (int)$pdo->query("SELECT COUNT(*) FROM deals WHERE is_archived = 0 AND stage NOT IN ('Completed','Won','Lost')")->fetchColumn(),
-        'open_deals' => (int)$pdo->query("SELECT COUNT(*) FROM deals WHERE is_archived = 0 AND stage NOT IN ('Completed','Won','Lost')")->fetchColumn(),
-        'won_deals' => (int)$pdo->query("SELECT COUNT(*) FROM deals WHERE is_archived = 0 AND stage IN ('Completed','Won')")->fetchColumn(),
-        'available_inventory' => (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE status IN ('Available','New Arrival')")->fetchColumn(),
-        'reserved_inventory' => (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE status IN ('Reserved','On Hold')")->fetchColumn(),
-        'sold_inventory' => (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE status = 'Sold'")->fetchColumn(),
-        'pending_shipments' => (int)$pdo->query("SELECT COUNT(*) FROM shipments WHERE status NOT IN ('Delivered','Cancelled')")->fetchColumn(),
-        'overdue_tasks' => (int)$pdo->query("SELECT COUNT(*) FROM tasks WHERE status = 'Open' AND due_at != '' AND SUBSTR(due_at,1,10) < '{$today}'")->fetchColumn(),
-        'stock_available' => (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE status IN ('Available','New Arrival')")->fetchColumn(),
-        'stock_reserved' => (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE status IN ('Reserved','On Hold')")->fetchColumn(),
-        'stock_sold' => (int)$pdo->query("SELECT COUNT(*) FROM inventory WHERE status = 'Sold'")->fetchColumn(),
-        'followups_today' => (int)$pdo->query("SELECT COUNT(*) FROM tasks WHERE status = 'Open' AND SUBSTR(due_at,1,10) = '{$today}'")->fetchColumn(),
-        'pending_payment_proofs' => (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE status = 'Proof Uploaded'")->fetchColumn(),
-    ];
-    $res = ['counts' => $counts, 'kpis' => $counts];
-    if ($canProfit) {
-        $res['financial'] = aam_financial_summary($pdo);
+    $role = strtolower((string)($actor['role'] ?? 'sales'));
+    $uid = (string)($actor['id'] ?? '');
+    $canFin = in_array($role, ['owner', 'manager', 'finance'], true) || aam_has_perm($actor, 'reports.profit');
+    $now = aam_now();
+    $today = substr($now, 0, 10);
+    $monthPrefix = substr($now, 0, 7);
+    $dateFrom = trim((string)($filters['date_from'] ?? ''));
+    $dateTo = trim((string)($filters['date_to'] ?? ''));
+    $isMgr = in_array($role, ['owner', 'manager'], true);
+
+    $totalCustomers = (int)$pdo->query('SELECT COUNT(*) FROM customers WHERE is_archived = 0')->fetchColumn();
+    $newLeads = (int)$pdo->query("SELECT COUNT(*) FROM inquiries WHERE status = 'New'")->fetchColumn();
+    $unassignedLeads = (int)$pdo->query("SELECT COUNT(*) FROM inquiries WHERE (assigned_staff_id IS NULL OR assigned_staff_id = '') AND status = 'New'")->fetchColumn();
+    $stToday = $pdo->prepare("SELECT COUNT(*) FROM tasks WHERE status = 'Open' AND SUBSTR(due_at,1,10) = ? AND (? OR assigned_to = ?)");
+    $stToday->execute([$today, $isMgr ? 1 : 0, $uid]);
+    $tasksToday = (int)$stToday->fetchColumn();
+    $stOver = $pdo->prepare("SELECT COUNT(*) FROM tasks WHERE status = 'Open' AND due_at != '' AND due_at < ? AND (? OR assigned_to = ?)");
+    $stOver->execute([$now, $isMgr ? 1 : 0, $uid]);
+    $overdueTasks = (int)$stOver->fetchColumn();
+    $openDeals = (int)$pdo->query("SELECT COUNT(*) FROM deals WHERE is_archived = 0 AND stage NOT IN ('Won','Lost','Completed')")->fetchColumn();
+    $wonDeals = (int)$pdo->query("SELECT COUNT(*) FROM deals WHERE is_archived = 0 AND stage IN ('Won','Completed')")->fetchColumn();
+    $totalDeals = (int)$pdo->query("SELECT COUNT(*) FROM deals WHERE is_archived = 0")->fetchColumn();
+    $invCounts = [];
+    foreach ($pdo->query('SELECT status, COUNT(*) AS c FROM inventory GROUP BY status')->fetchAll() as $r) {
+        $invCounts[$r['status']] = (int)$r['c'];
     }
-    $res['recent_inquiries'] = $pdo->query('SELECT id, ref_no, customer_name, country, vehicle_label, status, created_at FROM inquiries ORDER BY created_at DESC LIMIT 8')->fetchAll();
-    $res['upcoming_shipments'] = $pdo->query("SELECT id, shipment_ref, destination_port, vessel_name, etd, eta, status FROM shipments WHERE status NOT IN ('Delivered','Cancelled') ORDER BY created_at DESC LIMIT 8")->fetchAll();
-    return $res;
+    $upcomingShipmentsCnt = (int)$pdo->query("SELECT COUNT(*) FROM shipments WHERE status NOT IN ('Delivered','Cancelled')")->fetchColumn();
+    $pendingPaymentsCnt = (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE status = 'Proof Uploaded'")->fetchColumn();
+    $stMs = $pdo->prepare("SELECT COALESCE(SUM(total_usd), 0) FROM orders WHERE status != 'Cancelled' AND SUBSTR(created_at,1,7) = ?");
+    $stMs->execute([$monthPrefix]);
+    $monthlySalesUsd = aam_usd((string)$stMs->fetchColumn());
+
+    // Real DB-backed charts
+    $pipelineFunnel = $pdo->query("SELECT stage, COUNT(*) AS count, COALESCE(SUM(expected_value_usd), 0) AS value_usd FROM deals WHERE is_archived = 0 GROUP BY stage")->fetchAll();
+    $countrySalesRaw = $pdo->query(
+        "SELECT COALESCE(NULLIF(c.country,''), 'Unspecified') AS country,
+                COUNT(o.id) AS orders_count,
+                COALESCE(SUM(o.total_usd), 0) AS total_usd
+         FROM orders o JOIN customers c ON c.id = o.customer_id
+         WHERE o.status != 'Cancelled'
+         GROUP BY COALESCE(NULLIF(c.country,''), 'Unspecified')
+         ORDER BY total_usd DESC LIMIT 8"
+    )->fetchAll();
+    $countrySales = $canFin ? $countrySalesRaw : array_map(fn($x) => ['country' => $x['country'], 'orders_count' => (int)$x['orders_count']], $countrySalesRaw);
+    $inventoryDist = $pdo->query("SELECT category, status, COUNT(*) AS count FROM inventory GROUP BY category, status")->fetchAll();
+    $leadConvTrends = $pdo->query(
+        "SELECT SUBSTR(created_at,1,7) AS month,
+                COUNT(*) AS total_leads,
+                SUM(CASE WHEN status = 'Converted' THEN 1 ELSE 0 END) AS converted_leads
+         FROM inquiries GROUP BY SUBSTR(created_at,1,7) ORDER BY month ASC LIMIT 12"
+    )->fetchAll();
+    $empPerf = $pdo->query(
+        "SELECT s.id, s.name, s.role,
+                (SELECT COUNT(*) FROM inquiries i WHERE i.assigned_staff_id = s.id) AS leads_count,
+                (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.is_archived = 0) AS deals_count,
+                (SELECT COUNT(*) FROM deals d WHERE d.assigned_staff_id = s.id AND d.stage IN ('Won','Completed') AND d.is_archived = 0) AS won_count
+         FROM staff s WHERE s.status = 'Active'
+         ORDER BY won_count DESC, deals_count DESC"
+    )->fetchAll();
+
+    $finSummary = null;
+    $monthlyRevProfit = [];
+    if ($canFin) {
+        $finSummary = aam_financial_summary($pdo);
+        $byMonth = [];
+        foreach ($finSummary['deal_breakdown'] ?? [] as $item) {
+            $dstr = substr((string)($item['created_at'] ?? ''), 0, 10);
+            if ($dateFrom !== '' && $dstr !== '' && $dstr < $dateFrom) continue;
+            if ($dateTo !== '' && $dstr !== '' && $dstr > $dateTo) continue;
+            $m = substr((string)($item['created_at'] ?? ''), 0, 7);
+            if ($m === '') continue;
+            if (!isset($byMonth[$m])) {
+                $byMonth[$m] = [
+                    'month' => $m,
+                    'invoiced_sales_usd' => '0.00',
+                    'verified_cash_usd' => '0.00',
+                    'outstanding_usd' => '0.00',
+                    'expected_profit_usd' => '0.00',
+                    'realized_profit_usd' => '0.00',
+                    'incomplete_cost_count' => 0,
+                    'incomplete_cost_value_usd' => '0.00',
+                ];
+            }
+            $invA = aam_usd($item['invoiced_usd']);
+            $paidA = aam_usd($item['verified_paid_usd']);
+            $outA = aam_cmp($invA, $paidA) > 0 ? aam_sub($invA, $paidA) : '0.00';
+            $byMonth[$m]['invoiced_sales_usd'] = aam_add($byMonth[$m]['invoiced_sales_usd'], $invA);
+            $byMonth[$m]['verified_cash_usd'] = aam_add($byMonth[$m]['verified_cash_usd'], $paidA);
+            $byMonth[$m]['outstanding_usd'] = aam_add($byMonth[$m]['outstanding_usd'], $outA);
+            if (!empty($item['cost_complete'])) {
+                if (!empty($item['is_settled'])) {
+                    $byMonth[$m]['realized_profit_usd'] = aam_add($byMonth[$m]['realized_profit_usd'], aam_usd($item['realized_profit_usd']));
+                } else {
+                    $byMonth[$m]['expected_profit_usd'] = aam_add($byMonth[$m]['expected_profit_usd'], aam_usd($item['expected_profit_usd']));
+                }
+            } else {
+                $byMonth[$m]['incomplete_cost_count']++;
+                $byMonth[$m]['incomplete_cost_value_usd'] = aam_add($byMonth[$m]['incomplete_cost_value_usd'], $invA);
+            }
+        }
+        ksort($byMonth);
+        foreach ($byMonth as $v) {
+            $v['revenue_usd'] = (float)$v['invoiced_sales_usd'];
+            $monthlyRevProfit[] = $v;
+        }
+    }
+
+    // Operational lists
+    $recentInq = $pdo->query('SELECT id, ref_no, customer_name, vehicle_label, country, priority, status, created_at FROM inquiries ORDER BY created_at DESC LIMIT 6')->fetchAll();
+    $stF = $pdo->prepare("SELECT t.id, t.title, t.due_at, t.priority, t.status, c.name AS customer_name FROM tasks t LEFT JOIN customers c ON c.id = t.customer_id WHERE t.status = 'Open' AND (? OR t.assigned_to = ?) ORDER BY t.due_at ASC LIMIT 6");
+    $stF->execute([$isMgr ? 1 : 0, $uid]);
+    $todaysFollowups = $stF->fetchAll();
+    $pendingPaymentsList = in_array($role, ['owner','manager','finance','sales'], true)
+        ? $pdo->query("SELECT p.id, p.payment_ref, p.amount_usd, p.received_date, c.name AS customer_name FROM payments p JOIN customers c ON c.id = p.customer_id WHERE p.status = 'Proof Uploaded' ORDER BY p.created_at DESC LIMIT 6")->fetchAll()
+        : [];
+    $upcomingShipList = $pdo->query("SELECT sh.id, sh.shipment_ref, sh.vessel_name, sh.destination_port, sh.etd, sh.status, c.name AS customer_name FROM shipments sh JOIN customers c ON c.id = sh.customer_id WHERE sh.status != 'Delivered' ORDER BY sh.created_at DESC LIMIT 6")->fetchAll();
+    $expiringRes = $pdo->query("SELECT h.id, h.hold_type, h.expires_at, i.stock_id, i.make, i.model, c.name AS customer_name FROM stock_holds h JOIN inventory i ON i.id = h.inventory_id LEFT JOIN customers c ON c.id = h.customer_id WHERE h.status = 'Active' ORDER BY h.expires_at ASC LIMIT 6")->fetchAll();
+    $recentCompleted = $pdo->query("SELECT d.id, d.deal_no, d.title, d.expected_value_usd, d.won_at, c.name AS customer_name FROM deals d JOIN customers c ON c.id = d.customer_id WHERE d.stage IN ('Won','Completed') AND d.is_archived = 0 ORDER BY COALESCE(d.won_at, d.updated_at) DESC LIMIT 6")->fetchAll();
+
+    $avail = ($invCounts['Available'] ?? 0) + ($invCounts['New Arrival'] ?? 0);
+    $resv = ($invCounts['Reserved'] ?? 0) + ($invCounts['On Hold'] ?? 0);
+    $sold = $invCounts['Sold'] ?? 0;
+
+    $out = [
+        'role' => $role,
+        'kpis' => [
+            'total_customers' => $totalCustomers,
+            'new_leads' => $newLeads,
+            'unassigned_leads' => $unassignedLeads,
+            'tasks_today' => $tasksToday,
+            'overdue_tasks' => $overdueTasks,
+            'active_deals' => $openDeals,
+            'open_deals' => $openDeals,
+            'won_deals' => $wonDeals,
+            'conversion_rate_pct' => $totalDeals > 0 ? round(($wonDeals / $totalDeals) * 100, 1) : 0.0,
+            'inventory_available' => $avail,
+            'inventory_reserved' => $resv,
+            'inventory_sold' => $sold,
+            'monthly_sales_usd' => $canFin ? $monthlySalesUsd : null,
+            'upcoming_shipments' => $upcomingShipmentsCnt,
+            'pending_payment_verifications' => $pendingPaymentsCnt,
+        ],
+        'charts' => [
+            'monthly_revenue_profit' => $monthlyRevProfit,
+            'pipeline_funnel' => $pipelineFunnel,
+            'country_sales' => $countrySales,
+            'inventory_distribution' => $inventoryDist,
+            'lead_conversion_trends' => $leadConvTrends,
+            'employee_performance' => $empPerf,
+        ],
+        'operational' => [
+            'recent_inquiries' => $recentInq,
+            'todays_followups' => $todaysFollowups,
+            'pending_payments' => $pendingPaymentsList,
+            'upcoming_shipments' => $upcomingShipList,
+            'expiring_reservations' => $expiringRes,
+            'recent_completed_deals' => $recentCompleted,
+        ],
+    ];
+    if ($finSummary !== null) {
+        $out['financials'] = $finSummary;
+        $out['financial'] = $finSummary;
+    }
+    return $out;
 }
 
 function aam_list_quotes(PDO $pdo): array

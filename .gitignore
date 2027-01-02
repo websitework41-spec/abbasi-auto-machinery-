@@ -11,6 +11,8 @@ crm-ui-review/
 crm-ui-review-v2/
 crm-finance-final-review/
 crm-php-mysql-review/
+crm-php-final-review/
+dist-hostinger/
 php-crm/app/config.php
 php-crm/storage/
 .local-runtime/

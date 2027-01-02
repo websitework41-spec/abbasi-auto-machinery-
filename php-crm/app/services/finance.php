@@ -258,12 +258,12 @@ function aam_financial_summary(PDO $pdo): array
                 $expectedProfit = aam_add($expectedProfit, $prof);
             }
             $margin = aam_cmp($invUsd, '0.00') > 0 ? number_format((float)aam_div(aam_mul($prof, '100', 4), $invUsd, 4), 2, '.', '') : '0.00';
-            $breakdown[] = ['order_id' => $oid, 'order_no' => $o['order_no'], 'invoiced_usd' => $invUsd, 'verified_paid_usd' => $paidUsd, 'cogs_usd' => $cogs, 'direct_expenses_usd' => $direct, 'expected_profit_usd' => $settled ? '0.00' : $prof, 'realized_profit_usd' => $settled ? $prof : '0.00', 'margin_pct' => $margin, 'cost_complete' => true, 'is_settled' => $settled, 'warning' => ''];
+            $breakdown[] = ['order_id' => $oid, 'order_no' => $o['order_no'], 'created_at' => $o['created_at'] ?? '', 'invoiced_usd' => $invUsd, 'verified_paid_usd' => $paidUsd, 'cogs_usd' => $cogs, 'direct_expenses_usd' => $direct, 'expected_profit_usd' => $settled ? '0.00' : $prof, 'realized_profit_usd' => $settled ? $prof : '0.00', 'margin_pct' => $margin, 'cost_complete' => true, 'is_settled' => $settled, 'warning' => ''];
         } else {
             $incompleteVal = aam_add($incompleteVal, $invUsd);
             $reason = implode('; ', $missing);
             $incompleteDeals[] = ['order_id' => $oid, 'order_no' => $o['order_no'], 'invoiced_usd' => $invUsd, 'reason' => $reason];
-            $breakdown[] = ['order_id' => $oid, 'order_no' => $o['order_no'], 'invoiced_usd' => $invUsd, 'verified_paid_usd' => $paidUsd, 'cogs_usd' => $cogs, 'direct_expenses_usd' => $direct, 'expected_profit_usd' => null, 'realized_profit_usd' => null, 'margin_pct' => null, 'cost_complete' => false, 'is_settled' => $settled, 'warning' => $reason];
+            $breakdown[] = ['order_id' => $oid, 'order_no' => $o['order_no'], 'created_at' => $o['created_at'] ?? '', 'invoiced_usd' => $invUsd, 'verified_paid_usd' => $paidUsd, 'cogs_usd' => $cogs, 'direct_expenses_usd' => $direct, 'expected_profit_usd' => null, 'realized_profit_usd' => null, 'margin_pct' => null, 'cost_complete' => false, 'is_settled' => $settled, 'warning' => $reason];
         }
     }
 

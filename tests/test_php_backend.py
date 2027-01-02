@@ -111,6 +111,15 @@ class TestPhpMysqlBackend(unittest.TestCase):
         self.assertEqual(fin["incomplete_cost_count"], 1)
         self.assertEqual(fin["incomplete_cost_value_usd"], "14000.00")
 
+        # Verify each of the exact 5 orders individually
+        by_id = {d["order_id"]: d for d in fin["deal_breakdown"]}
+        self.assertFalse(by_id["ORD-5-1"]["cost_complete"])
+        self.assertIsNone(by_id["ORD-5-1"]["realized_profit_usd"])
+        self.assertEqual(by_id["ORD-5-2"]["expected_profit_usd"], "6500.00")
+        self.assertEqual(by_id["ORD-5-3"]["expected_profit_usd"], "5000.00")
+        self.assertEqual(by_id["ORD-5-4"]["realized_profit_usd"], "-1700.00")
+        self.assertEqual(by_id["ORD-5-5"]["realized_profit_usd"], "4500.00")
+
     def test_05_no_silent_fx_default_on_non_usd_expense(self):
         st, res = self.c.req("POST", "/api/crm/expenses", {
             "description": "Missing FX test",
@@ -133,11 +142,34 @@ class TestPhpMysqlBackend(unittest.TestCase):
     def test_07_dashboard_analytics_and_customer_profile(self):
         st, dash = self.c.req("GET", "/api/crm/dashboard")
         self.assertEqual(st, 200, dash)
-        self.assertIn("counts", dash)
-        self.assertIn("financial", dash)
+        self.assertIn("kpis", dash)
+        self.assertIn("charts", dash)
+        self.assertIn("operational", dash)
+        self.assertIn("financials", dash)
+        self.assertTrue(len(dash["charts"]["pipeline_funnel"]) > 0)
+        self.assertTrue(len(dash["charts"]["country_sales"]) > 0)
+        self.assertTrue(len(dash["charts"]["inventory_distribution"]) > 0)
+        self.assertTrue(len(dash["charts"]["lead_conversion_trends"]) > 0)
+        self.assertTrue(len(dash["charts"]["employee_performance"]) > 0)
+        self.assertTrue(len(dash["charts"]["monthly_revenue_profit"]) > 0)
         st2, prof = self.c.req("GET", "/api/crm/customers/CUS-DEMO-001")
         self.assertEqual(st2, 200, prof)
         self.assertIn("communications", prof)
+
+    def test_13_five_role_rbac_restrictions(self):
+        for email, pw, allowed_fin in (
+            ("manager@demo.local", "DemoMgr!2026", True),
+            ("finance@demo.local", "DemoFin!2026", True),
+            ("sales@demo.local", "DemoSales!2026", False),
+            ("logistics@demo.local", "DemoLog!2026", False),
+        ):
+            cl = PhpClient(BASE)
+            st, res = cl.req("POST", "/api/auth/login", {"email": email, "password": pw})
+            self.assertEqual(st, 200, f"Login failed for {email}: {res}")
+            fst, _ = cl.req("GET", "/api/crm/reports/financial")
+            self.assertEqual(fst, 200 if allowed_fin else 403, f"Role {email} fin access got {fst}")
+            bst, _ = cl.req("GET", "/api/crm/backups")
+            self.assertEqual(bst, 403, f"Non-owner {email} should not access backups, got {bst}")
 
     def test_08_audit_trail_and_rbac_unauthenticated_blocked(self):
         st, aud = self.c.req("GET", "/api/crm/audit")
@@ -158,10 +190,11 @@ class TestPhpMysqlBackend(unittest.TestCase):
         self.assertTrue(any(it.get("name") == created["name"] for it in lst.get("items", [])))
 
     def test_10_print_invoice_view_renders_branding_and_bank(self):
-        st, html = self.c.req("GET", "/crm/print/invoice/INV-ORD-DEMO-A")
+        st, html = self.c.req("GET", "/crm/print/invoice/INV-ORD-5-5")
         self.assertEqual(st, 200)
         self.assertIn("ABBASI TRADING LLC", html)
-        self.assertIn("42,000.00", html)
+        self.assertIn("22,500.00", html)
+        self.assertIn("JPDM99004", html)
         self.assertIn("Bank Details", html)
 
     def test_11_mfa_setup_generates_totp_secret(self):
